@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createArena, createPlayer, createBall, Confetti } from './builders.js';
 import { Sfx } from './audio.js';
+import { t, setLang } from './i18n.js';
 
 const TEAMS = {
   home: { name: 'Metro FC', short: 'MFC', color: 0x2f7df6, attack: 1, goalX: 16 },
@@ -19,6 +20,7 @@ const DEFAULT_SETTINGS = {
   duration: 120,
   touch: typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches,
   sound: true,
+  lang: 'id',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -45,6 +47,8 @@ function loadSettings() {
 export class Game {
   constructor(container) {
     this.settings = loadSettings();
+    if (!['id', 'en'].includes(this.settings.lang)) this.settings.lang = 'id';
+    setLang(this.settings.lang);
     this.sfx = new Sfx();
     this.sfx.setMuted(!this.settings.sound);
 
@@ -87,6 +91,9 @@ export class Game {
     this.state = 'menu';
     this.score = { home: 0, away: 0 };
     this.stats = { home: { shots: 0, possession: 0 }, away: { shots: 0, possession: 0 } };
+    this.aiPasses = 0;
+    this.aiShots = 0;
+    this.lastGoal = null;
     this.time = this.settings.duration;
     this.kickoffTimer = 0;
     this.goalTimer = 0;
@@ -104,6 +111,7 @@ export class Game {
     this.buildTeams();
     this.bindUI();
     this.applySettings();
+    this.applyI18n();
     this.resize();
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
@@ -123,7 +131,7 @@ export class Game {
       team,
       isGK,
       slot,
-      name: isGK ? 'Kiper' : names[(slot - 1) % names.length],
+      name: isGK ? t('player.gk') : names[(slot - 1) % names.length],
       mesh: parts.group,
       legs: parts.legs,
       arms: parts.arms,
@@ -181,7 +189,19 @@ export class Game {
       endTitle: $('end-title'),
       endScore: $('end-score'),
       endSub: $('end-sub'),
+      shotsLine: $('shots-line'),
+      chargeBar: $('charge-bar'),
+      chargeFill: $('charge-fill'),
     };
+
+    for (const btn of document.querySelectorAll('.lang-btn[data-lang]')) {
+      btn.addEventListener('click', () => {
+        this.settings.lang = btn.dataset.lang;
+        this.saveSettings();
+        this.applyI18n();
+        this.sfx.click();
+      });
+    }
 
     $('btn-play').addEventListener('click', () => {
       this.sfx.ensure();
@@ -302,10 +322,50 @@ export class Game {
     for (const btn of document.querySelectorAll('.seg-btn[data-min]')) {
       btn.classList.toggle('active', Number(btn.dataset.min) * 60 === this.settings.duration);
     }
-    this.el.touchBtn.textContent = `Kontrol sentuh: ${this.settings.touch ? 'ON' : 'OFF'}`;
-    this.el.soundBtn.textContent = `Suara: ${this.settings.sound ? 'ON' : 'OFF'}`;
+    for (const btn of document.querySelectorAll('.lang-btn[data-lang]')) {
+      btn.classList.toggle('active', btn.dataset.lang === this.settings.lang);
+    }
+    this.el.touchBtn.textContent = this.settings.touch ? t('menu.touchOn') : t('menu.touchOff');
+    this.el.soundBtn.textContent = this.settings.sound ? t('menu.soundOn') : t('menu.soundOff');
     this.el.hudSound.textContent = this.settings.sound ? '🔊' : '🔇';
     this.sfx.setMuted(!this.settings.sound);
+  }
+
+  // Apply the active language to every UI string, live, no reload.
+  applyI18n() {
+    setLang(this.settings.lang);
+    document.documentElement.lang = this.settings.lang;
+    for (const el of document.querySelectorAll('[data-i18n]')) {
+      el.textContent = t(el.dataset.i18n);
+    }
+    for (const el of document.querySelectorAll('[data-i18n-aria]')) {
+      el.setAttribute('aria-label', t(el.dataset.i18nAria));
+    }
+    for (const p of this.players) {
+      if (p.isGK) p.name = t('player.gk');
+    }
+    this.applySettings();
+    this.refreshGoalText();
+    if (this.state === 'ended') this.refreshEndTexts();
+    this.updateHUD();
+  }
+
+  refreshGoalText() {
+    if (!this.lastGoal) return;
+    const { team, scorerName } = this.lastGoal;
+    this.el.goalText.textContent = t('goal.text');
+    this.el.goalSub.textContent = `${TEAMS[team].name} · ${scorerName} · ${this.score.home} - ${this.score.away}`;
+  }
+
+  refreshEndTexts() {
+    const h = this.score.home;
+    const a = this.score.away;
+    this.el.endTitle.textContent = h > a ? t('end.winHome') : a > h ? t('end.winAway') : t('end.draw');
+    this.el.endTitle.className = h > a ? 'win-home' : a > h ? 'win-away' : 'draw';
+    this.el.endScore.textContent = `${h} – ${a}`;
+    const total = this.stats.home.possession + this.stats.away.possession || 1;
+    const hp = Math.round((this.stats.home.possession / total) * 100);
+    this.el.endSub.textContent = `${t('end.shots')} ${this.stats.home.shots} – ${this.stats.away.shots} · ${t('end.poss')} ${hp}% – ${100 - hp}%`;
   }
 
   toggleSound() {
@@ -382,18 +442,11 @@ export class Game {
     this.state = 'ended';
     this.sfx.end();
     this.ball.owner = null;
-    const h = this.score.home;
-    const a = this.score.away;
-    this.el.endTitle.textContent = h > a ? 'METRO FC MENANG' : a > h ? 'AURORA UNITED MENANG' : 'PERTANDINGAN SERI';
-    this.el.endTitle.className = h > a ? 'win-home' : a > h ? 'win-away' : 'draw';
-    this.el.endScore.textContent = `${h} – ${a}`;
-    const total = this.stats.home.possession + this.stats.away.possession || 1;
-    const hp = Math.round((this.stats.home.possession / total) * 100);
-    this.el.endSub.textContent = `Tembakan ${this.stats.home.shots} – ${this.stats.away.shots} · Penguasaan ${hp}% – ${100 - hp}%`;
+    this.refreshEndTexts();
     this.el.end.classList.remove('hidden');
     this.el.goal.classList.remove('show');
     try {
-      localStorage.setItem('minisoccer.last', JSON.stringify({ home: h, away: a, time: Date.now() }));
+      localStorage.setItem('minisoccer.last', JSON.stringify({ home: this.score.home, away: this.score.away, time: Date.now() }));
     } catch {
       /* storage full or blocked */
     }
@@ -680,15 +733,54 @@ export class Game {
     if (p.decision > 0) return;
     const goalDist = Math.abs(t.goalX - p.pos.x);
     const pressure = near ? near.pos.distanceTo(p.pos) : 99;
-    if (goalDist < 9.5 && pressure > 2.2 && Math.random() < 0.5) {
+    const openMate = this.findOpenTeammate(p);
+    // Shoot when close with a workable lane; occasionally from distance.
+    // Strikers still shoot under moderate pressure — otherwise the AI
+    // only ever passes and never threatens the goal.
+    if (goalDist < 10.5 && pressure > 1.2 && Math.random() < 0.55) {
       this.shoot(p, 0.55 + Math.random() * 0.45);
       p.decision = 1.0;
       return;
     }
-    if (pressure < 2.2 && Math.random() < 0.4) {
-      this.aiPass(p);
-      p.decision = 0.7;
+    if (goalDist < 13.5 && pressure > 3.5 && Math.random() < 0.18) {
+      this.shoot(p, 0.7 + Math.random() * 0.3);
+      p.decision = 1.0;
+      return;
     }
+    // Pass only when pressured (release the ball) or when a mate is open
+    // and we are still deep — in the final third, dribble/shoot instead
+    // of passing sideways forever.
+    if (pressure < 2.2 && Math.random() < 0.5) {
+      this.aiPass(p, openMate);
+      p.decision = 0.8;
+      return;
+    }
+    if (openMate && goalDist > 12 && Math.random() < 0.35) {
+      this.aiPass(p, openMate);
+      p.decision = 0.8;
+      return;
+    }
+    p.decision = 0.25;
+  }
+
+  // Best teammate to pass to: clearly open (space) and moving forward.
+  findOpenTeammate(p) {
+    const t = TEAMS[p.team];
+    let best = null;
+    let bestScore = -Infinity;
+    for (const q of this.players) {
+      if (q.team !== p.team || q === p || q.isGK) continue;
+      const d = q.pos.distanceTo(p.pos);
+      if (d < 3 || d > 22) continue;
+      const forward = (q.pos.x - p.pos.x) * t.attack;
+      const space = this.openness(q);
+      const score = space * 1.2 + forward * 0.3 - d * 0.1;
+      if (space > 4.5 && score > bestScore) {
+        bestScore = score;
+        best = q;
+      }
+    }
+    return best;
   }
 
   updateGK(p, dt) {
@@ -701,12 +793,42 @@ export class Game {
       this.moveToward(p, new THREE.Vector3(ownX + t.attack * 0.7, 0, clamp(b.pos.z, -2, 2)), dt, 0.4);
       return;
     }
+    // Dive: cut off a loose ball heading for our goal. A dive is fast,
+    // so it triggers for any shot in flight — the keeper reads the
+    // trajectory, not just the distance.
+    if (!b.owner && b.vel.lengthSq() > 25) {
+      const towardOwn = b.vel.x * t.attack < 0;
+      if (towardOwn && Math.abs(b.pos.x) > 6) {
+        const timeToLine = (ownX - b.pos.x) / b.vel.x;
+        if (timeToLine > 0 && timeToLine < 1.2) {
+          const zAt = clamp(b.pos.z + b.vel.z * timeToLine, -2.2, 2.2);
+          this.moveToward(p, new THREE.Vector3(ownX + t.attack * 0.9, 0, zAt), dt, 1.3);
+          return;
+        }
+      }
+    }
+    // Far-post shade: when an opponent carries the ball into shooting
+    // range, the keeper cheats toward the far post (the classic finish)
+    // instead of just mirroring the ball side.
+    if (b.owner && b.owner.team !== p.team) {
+      const goalDist = Math.abs(-t.attack * 16 - b.pos.x);
+      if (goalDist < 11) {
+        const shade = Math.abs(b.pos.z) > 0.6 ? -Math.sign(b.pos.z) * 1.1 : 0;
+        this.moveToward(
+          p,
+          new THREE.Vector3(ownX + t.attack * 0.8, 0, clamp(b.pos.z * 0.3 + shade, -1.8, 1.8)),
+          dt,
+          1.05,
+        );
+        return;
+      }
+    }
     const dist = Math.abs(b.pos.x - ownX);
     let tx = ownX + t.attack * 0.65;
-    let tz = clamp(b.pos.z * 0.5, -1.25, 1.25);
+    let tz = clamp(b.pos.z * 0.6, -1.5, 1.5);
     if (dist < 7) {
       tx = ownX + t.attack * (0.65 + (7 - dist) * 0.25);
-      tz = clamp(b.pos.z * 0.55, -1.35, 1.35);
+      tz = clamp(b.pos.z * 0.65, -1.5, 1.5);
     }
     this.moveToward(p, new THREE.Vector3(tx, 0, tz), dt, 1.0);
   }
@@ -719,10 +841,11 @@ export class Game {
     gk.hold = 0;
   }
 
-  aiPass(p) {
+  aiPass(p, forced) {
+    if (p.team === 'away') this.aiPasses += 1;
     const t = TEAMS[p.team];
-    let best = null;
-    let bestScore = -Infinity;
+    let best = forced || null;
+    let bestScore = best ? 1 : -Infinity;
     for (const q of this.players) {
       if (q.team !== p.team || q === p || q.isGK) continue;
       const d = q.pos.distanceTo(p.pos);
@@ -798,10 +921,12 @@ export class Game {
   supportSpot(p) {
     const t = TEAMS[p.team];
     const b = this.ball.pos;
+    // Teammates push further up and wide when the ball is in the attacking third.
+    const attacking = b.x * t.attack > 5;
     return new THREE.Vector3(
-      clamp(p.base.x + b.x * 0.22 + t.attack * 2.2, -14, 14),
+      clamp(p.base.x + b.x * 0.22 + t.attack * (attacking ? 4.5 : 2.2), -14, 14),
       0,
-      clamp(p.base.z * 1.12 + b.z * 0.12, -9, 9),
+      clamp(p.base.z * 1.12 + b.z * 0.12 + (attacking ? Math.sign(p.base.z || 1) * 1.2 : 0), -9, 9),
     );
   }
 
@@ -872,7 +997,7 @@ export class Game {
     const dNear = nearest.pos.distanceTo(b.pos);
     if (dNear < 2.6 || dActive > dNear + 2.8) {
       this.setActive(nearest);
-      this.switchTimer = 0.5;
+      this.switchTimer = 0.4;
     }
   }
 
@@ -1013,7 +1138,7 @@ export class Game {
       if (b.owner && b.owner.team === gk.team) continue;
       if (gk.kickTimer > 0 || gk.saveCooldown > 0) continue;
       const d = Math.hypot(b.pos.x - gk.pos.x, b.pos.z - gk.pos.z);
-      if (d < 0.82 && b.pos.y < 2.05) {
+      if (d < 1.05 && b.pos.y < 2.05) {
         gk.saveCooldown = 0.5;
         const shotSpeed = b.vel.length();
         if (shotSpeed < 15 || Math.random() < 0.4) {
@@ -1048,6 +1173,7 @@ export class Game {
     this.ball.vel.set(0, 0, 0);
     const scorer = this.ball.lastTouch;
     const scorerName = scorer && scorer.team === team ? scorer.name : TEAMS[team].name;
+    this.lastGoal = { team, scorerName };
     this.confetti.burst(
       new THREE.Vector3(TEAMS[team].goalX, 1.6, clamp(this.ball.pos.z, -1.6, 1.6)),
       TEAMS[team].color,
@@ -1055,8 +1181,7 @@ export class Game {
     this.shake = 0.55;
     this.sfx.goal();
     this.el.goal.className = `show ${team}`;
-    this.el.goalText.textContent = 'GOL!';
-    this.el.goalSub.textContent = `${TEAMS[team].name} · ${scorerName} · ${this.score.home} - ${this.score.away}`;
+    this.refreshGoalText();
     this.updateScoreUI();
   }
 
@@ -1080,11 +1205,12 @@ export class Game {
 
   shoot(p, power) {
     if (this.state !== 'play' || this.ball.owner !== p) return;
+    if (p.team === 'away') this.aiShots += 1;
     const t = TEAMS[p.team];
     const input = this.getMoveInput();
     const side = p.pos.z > 0.6 ? -1 : p.pos.z < -0.6 ? 1 : Math.random() < 0.5 ? -1 : 1;
     const corner = side * (1.65 + Math.random() * 0.45);
-    const aim = p === this.active ? input.x * 0.8 : (Math.random() - 0.5) * 0.6;
+    const aim = p === this.active ? input.x * 0.8 : (Math.random() - 0.5) * 1.1;
     const targetZ = corner + aim;
     const targetX = t.goalX + t.attack * 0.4;
     const dir = new THREE.Vector3(targetX - p.pos.x, 0, targetZ - p.pos.z).normalize();
@@ -1129,6 +1255,10 @@ export class Game {
       this.el.shootBtn.style.setProperty('--charge', this.charge.toFixed(2));
       this.el.shootBtn.classList.toggle('charging', this.shootHeld && this.charge > 0.02);
     }
+    if (this.el && this.el.chargeBar) {
+      this.el.chargeBar.classList.toggle('on', this.shootHeld && this.charge > 0.02);
+      this.el.chargeFill.style.width = `${(this.charge * 100).toFixed(0)}%`;
+    }
   }
 
   updateHUD() {
@@ -1138,6 +1268,7 @@ export class Game {
     const hp = total > 0 ? (this.stats.home.possession / total) * 100 : 50;
     this.el.posHome.style.width = `${hp.toFixed(1)}%`;
     this.el.posAway.style.width = `${(100 - hp).toFixed(1)}%`;
+    this.el.shotsLine.textContent = `· ${t('hud.shots')} ${this.stats.home.shots} – ${this.stats.away.shots}`;
   }
 
   updateScoreUI() {

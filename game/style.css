@@ -522,6 +522,41 @@ kbd {
   background: rgba(30, 60, 96, 0.9);
 }
 
+/* ---------- charge bar (HUD) ---------- */
+
+#charge-bar {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 80px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 170px;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#charge-bar.on {
+  opacity: 1;
+}
+
+#charge-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--gold), #ff7a1a);
+}
+
+#shots-line {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
 /* ---------- goal / kickoff ---------- */
 
 #goal-banner {
