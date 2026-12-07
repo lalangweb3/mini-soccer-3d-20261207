@@ -112,28 +112,9 @@ function crowdTexture() {
     g.fillStyle = 'rgba(0,0,0,0.55)';
     g.fillRect(aisle * 64 + 30, 0, 5, H);
   }
-  const colors = ['#2c5a8a', '#3d6ea8', '#7a2a2e', '#9a3438', '#3a5a7a', '#4a4a5a', '#a8843a', '#476a94', '#c9d6e8', '#e8b06a'];
-  for (let row = 0; row < 11; row++) {
-    for (let i = 0; i < 96; i++) {
-      const x = (i / 96) * W + Math.random() * 5;
-      const y = row * 11 + 3 + Math.random() * 5;
-      g.globalAlpha = 0.75 + Math.random() * 0.25;
-      g.fillStyle = colors[(Math.random() * colors.length) | 0];
-      g.beginPath();
-      g.arc(x, y, 1.2 + Math.random() * 1.4, 0, Math.PI * 2);
-      g.fill();
-    }
-  }
-  // Phone screens: a few bright glowing dots scattered through the dark.
-  for (let i = 0; i < 46; i++) {
-    const x = Math.random() * W;
-    const y = Math.random() * H;
-    g.globalAlpha = 0.9;
-    g.fillStyle = ['#ffffff', '#bfe3ff', '#ffe9b0', '#9fd8ff'][(Math.random() * 4) | 0];
-    g.beginPath();
-    g.arc(x, y, 1.6 + Math.random() * 1.2, 0, Math.PI * 2);
-    g.fill();
-  }
+  // No dots here anymore: the crowd is real 3D seated figures
+  // (CrowdSpectators, below). This texture is only the dark row
+  // shading / aisles behind them — dots would read as fake spectators.
   g.globalAlpha = 1;
   const t = texture(c);
   t.wrapS = THREE.RepeatWrapping;
@@ -390,16 +371,16 @@ export function createArena() {
     }
   }
 
-  // Crowd must read in the dark stands: the texture doubles as an
-  // emissive map, so the dots glow softly without extra lights.
+  // Stand faces: plain dark row shading only. The old emissive dot
+  // texture is gone — the crowd reads through real 3D figures now
+  // (CrowdSpectators), lit by the stadium lights plus a soft emissive
+  // lift on the figures themselves, so the dark stands stay readable
+  // without glowing dots.
   const crowdTex = crowdTexture();
   const crowdMat = new THREE.MeshStandardMaterial({
     map: crowdTex,
     color: 0x9fb0c4,
     roughness: 1,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.5,
-    emissiveMap: crowdTex,
   });
   for (const side of [-1, 1]) {
     addStand(group, true, side, crowdMat);
@@ -636,10 +617,100 @@ export class GoalGlow {
   }
 }
 
+export class CrowdSpectators {
+  // Real seated low-poly spectators on every stand step: a small body
+  // (box), a head (sphere) and a hair cap (flattened sphere), like the
+  // players but smaller and seated. Three InstancedMesh draw calls for
+  // the whole stadium (~1.200 figures), varied shirt / skin / hair
+  // colours, no shadows, no per-frame updates — cheap on phones.
+  // Positions match the stand steps built in addStand (side + end
+  // stands), so every row is filled, with a narrow aisle every
+  // 11 seats. A soft uniform emissive lift keeps the figures readable
+  // in the dark stands without turning them into glowing dots.
+  constructor(scene) {
+    const SHIRTS = [
+      0x2c5a8a, 0x3d6ea8, 0x7a2a2e, 0x9a3438, 0x3a5a7a, 0x4a4a5a,
+      0xa8843a, 0x476a94, 0xc9d6e8, 0xe8b06a, 0x2f7df6, 0xe8433f,
+      0x2fae6e, 0xd8d8d8, 0x8a5a9a, 0x3a7a5a,
+    ];
+    const seats = []; // {x, yTop, z}
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const yTop = 0.3 + i * 0.58 + 0.29;
+        // Long stands (along z): rows run along x.
+        let col = 0;
+        for (let x = -22; x <= 22; x += 0.62, col++) {
+          if (col % 11 === 5) continue; // aisle
+          seats.push({ x, yTop, z: side * (12.4 + i * 1.25) });
+        }
+        // End stands: rows run along z.
+        col = 0;
+        for (let z = -13.5; z <= 13.5; z += 0.62, col++) {
+          if (col % 11 === 5) continue; // aisle
+          seats.push({ x: side * (18.6 + i * 1.25), yTop, z });
+        }
+      }
+    }
+    const count = seats.length;
+    this.count = count;
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+
+    this.bodies = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.38, 0.5, 0.27),
+      new THREE.MeshStandardMaterial({ roughness: 0.85, emissive: 0xffffff, emissiveIntensity: 0.22 }),
+      count,
+    );
+    this.heads = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.155, 10, 8),
+      new THREE.MeshStandardMaterial({ roughness: 0.8, emissive: 0xffffff, emissiveIntensity: 0.3 }),
+      count,
+    );
+    this.hairs = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.16, 10, 8),
+      new THREE.MeshStandardMaterial({ roughness: 0.9, emissive: 0xffffff, emissiveIntensity: 0.12 }),
+      count,
+    );
+    for (const mesh of [this.bodies, this.heads, this.hairs]) {
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+    }
+    seats.forEach((s, i) => {
+      const scale = 0.92 + Math.random() * 0.16;
+      const lean = (Math.random() - 0.5) * 0.16; // slight random lean
+      dummy.rotation.set(lean, (Math.random() - 0.5) * 0.5, 0);
+      dummy.scale.setScalar(scale);
+      dummy.position.set(s.x, s.yTop + 0.25 * scale, s.z);
+      dummy.updateMatrix();
+      this.bodies.setMatrixAt(i, dummy.matrix);
+      color.setHex(SHIRTS[(Math.random() * SHIRTS.length) | 0]);
+      this.bodies.setColorAt(i, color);
+      dummy.rotation.set(0, 0, 0);
+      dummy.position.set(s.x, s.yTop + 0.63 * scale, s.z);
+      dummy.updateMatrix();
+      this.heads.setMatrixAt(i, dummy.matrix);
+      color.setHex(SKINS[(Math.random() * SKINS.length) | 0]);
+      this.heads.setColorAt(i, color);
+      dummy.scale.set(scale, scale * 0.62, scale);
+      dummy.position.set(s.x, s.yTop + 0.7 * scale, s.z);
+      dummy.updateMatrix();
+      this.hairs.setMatrixAt(i, dummy.matrix);
+      color.setHex(HAIRS[(Math.random() * HAIRS.length) | 0]);
+      this.hairs.setColorAt(i, color);
+    });
+    this.bodies.instanceMatrix.needsUpdate = true;
+    this.heads.instanceMatrix.needsUpdate = true;
+    this.hairs.instanceMatrix.needsUpdate = true;
+    if (this.bodies.instanceColor) this.bodies.instanceColor.needsUpdate = true;
+    if (this.heads.instanceColor) this.heads.instanceColor.needsUpdate = true;
+    if (this.hairs.instanceColor) this.hairs.instanceColor.needsUpdate = true;
+  }
+}
+
 export class CrowdPhones {
-  // Glowing phone screens scattered through the dark stands (Stage 5):
-  // one additive Points draw call, no lights, no shadows. Positions
-  // match the stand steps built in addStand (side + end stands).
+  // Glowing phone screens: a SMALL accent only (~84 points, not the
+  // crowd itself — the crowd is the 3D figures in CrowdSpectators).
+  // One additive Points draw call, no lights, no shadows.
   constructor(scene) {
     const positions = [];
     const colors = [];
@@ -658,19 +729,19 @@ export class CrowdPhones {
     for (const side of [-1, 1]) {
       for (let i = 0; i < 6; i++) {
         const y = 0.3 + i * 0.58 + 0.34;
-        for (let k = 0; k < 14; k++) add(-22 + Math.random() * 44, y, side * (12.4 + i * 1.25));
-        for (let k = 0; k < 9; k++) add(side * (18.6 + i * 1.25), y, -13.5 + Math.random() * 27);
+        for (let k = 0; k < 4; k++) add(-22 + Math.random() * 44, y, side * (12.4 + i * 1.25));
+        for (let k = 0; k < 3; k++) add(side * (18.6 + i * 1.25), y, -13.5 + Math.random() * 27);
       }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     this.mat = new THREE.PointsMaterial({
-      size: 0.34,
+      size: 0.22,
       sizeAttenuation: true,
       vertexColors: true,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.7,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createArena, createPlayer, createBall, Confetti, BallTrail, GoalGlow, CrowdPhones } from './builders.js';
+import { createArena, createPlayer, createBall, Confetti, BallTrail, GoalGlow, CrowdPhones, CrowdSpectators } from './builders.js';
 import { Sfx } from './audio.js';
 import { t, setLang } from './i18n.js';
 
@@ -92,6 +92,7 @@ export class Game {
     this.trail = new BallTrail(this.scene);
     this.goalGlow = new GoalGlow(this.scene);
     this.phones = new CrowdPhones(this.scene);
+    this.crowd = new CrowdSpectators(this.scene); // seated 3D figures on every stand
     this.timeScale = 1;
     this.hitstop = 0;
     this.dpad = { x: 0, y: 0 };

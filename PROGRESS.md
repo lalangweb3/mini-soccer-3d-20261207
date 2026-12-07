@@ -116,6 +116,18 @@ Perintah: `node .tools/playtest.mjs` (butuh server lokal; lihat bawah). EXIT:0, 
 
 Catatan performa: FPS terukur di renderer **software SwiftShader** hanya ~2,3 FPS, jadi angka itu bukan acuan perangkat nyata; quality scaler TERBUKTI bekerja (turun ke level 0 saat FPS rendah) — di HP nyata dengan GPU, game jalan di level 2 (pixelRatio s.d. 2, confetti penuh).
 
+## Perbaikan crowd — figur penonton 3D (8 Des 2026, koreksi Yoga)
+
+**Masalah:** penonton di tribun terlihat seperti titik-titik (tekstur crowd 96 titik/baris + emissiveMap + 276 titik cahaya HP).
+
+**Perbaikan:**
+- `game/src/builders.js` — kelas baru `CrowdSpectators`: 1.260 figur duduk low-poly (badan kotak + kepala bola + topi rambut) di SEMUA baris 4 tribun, 3× InstancedMesh (badan/kepala/rambut, 3 draw call), variasi warna baju (16 warna) + kulit (6) + rambut (5), tanpa shadow, tanpa update per frame; emissive halus (badan 0,22 / kepala 0,30) supaya terbaca di tribun gelap tanpa jadi titik menyala. Tekstur crowd: titik-titik DIHAPUS (tinggal shading baris + gang), `emissiveMap` dihapus. `CrowdPhones` dikecilkan jadi aksen: 276 → 84 titik, ukuran 0,34 → 0,22, opacity 0,85 → 0,7.
+- `game/src/game.js` — `this.crowd = new CrowdSpectators(this.scene)`; semua fitur Tahap 2–5 dipertahankan.
+- `.tools/playtest.mjs` — cek crowd baru (spectators 1.260, phones 84, `emissiveMap: false`) + kamera screenshot tribun lebih dekat.
+- Tidak ada teks UI baru, jadi tidak ada kunci baru di `i18n.js` (crowd murni visual).
+
+**Verifikasi (Playwright, EXIT 0, 0 error konsol/404):** crowd 1.260 penonton / 84 HP / tanpa emissiveMap; regresi penuh lolos (i18n ID→EN→ID, musik, D-pad, gerak, pass, trail, gol + replay 2-0, restart, over-bar, jeda, mobile landscape + joystick, portrait prompt). Screenshot `5-crowd-dark.jpg` DILIHAT LANGSUNG: baris tribun terisi figur kepala+badan berwarna-warni, terbaca sebagai PENONTON, bukan titik-titik — termasuk tribun gelap. Commit `fix: crowd as seated low-poly spectators`.
+
 ## Cara tes
 
 ```bash
