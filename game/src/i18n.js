@@ -18,6 +18,8 @@ export const STRINGS = {
   'menu.lang': { id: 'Bahasa', en: 'Language' },
   'menu.touchOn': { id: 'Kontrol sentuh: ON', en: 'Touch controls: ON' },
   'menu.touchOff': { id: 'Kontrol sentuh: OFF', en: 'Touch controls: OFF' },
+  'menu.controlStick': { id: 'Kontrol: Joystick', en: 'Control: Joystick' },
+  'menu.controlDpad': { id: 'Kontrol: D-pad', en: 'Control: D-pad' },
   'menu.soundOn': { id: 'Suara: ON', en: 'Sound: ON' },
   'menu.soundOff': { id: 'Suara: OFF', en: 'Sound: OFF' },
   'menu.musicOn': { id: 'Musik: ON', en: 'Music: ON' },
@@ -67,6 +69,8 @@ export const STRINGS = {
   'aria.sound': { id: 'Suara', en: 'Sound' },
   'aria.pause': { id: 'Jeda', en: 'Pause' },
   'aria.fullscreen': { id: 'Layar penuh', en: 'Fullscreen' },
+  // Loading
+  'loading.text': { id: 'Memuat stadion…', en: 'Loading the stadium…' },
   // WebGL fallback
   'webgl.title': { id: 'WebGL tidak tersedia', en: 'WebGL is not available' },
   'webgl.text': {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createArena, createPlayer, createBall, Confetti, BallTrail, GoalGlow } from './builders.js';
+import { createArena, createPlayer, createBall, Confetti, BallTrail, GoalGlow, CrowdPhones } from './builders.js';
 import { Sfx } from './audio.js';
 import { t, setLang } from './i18n.js';
 
@@ -19,6 +19,7 @@ const AWAY_NAMES = ['Luca', 'Marco', 'Enzo', 'Davi'];
 const DEFAULT_SETTINGS = {
   duration: 120,
   touch: typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches,
+  control: 'stick',
   sound: true,
   music: true,
   lang: 'id',
@@ -90,7 +91,20 @@ export class Game {
     this.confetti = new Confetti(this.scene);
     this.trail = new BallTrail(this.scene);
     this.goalGlow = new GoalGlow(this.scene);
+    this.phones = new CrowdPhones(this.scene);
     this.timeScale = 1;
+    this.hitstop = 0;
+    this.dpad = { x: 0, y: 0 };
+    // Quality scaler (Stage 5): step down pixel ratio / particles /
+    // render rate when FPS stays low; lowest level is sticky (a low-end
+    // device stays low until reload — no mid-match stutter from scaling).
+    this.quality = 2;
+    this.fpsAvg = 0;
+    this._fpsAcc = 0;
+    this._fpsFrames = 0;
+    this._fpsLast = 0;
+    this._frameToggle = false;
+    this._goodTime = 0;
 
     this.state = 'menu';
     this.score = { home: 0, away: 0 };
@@ -182,6 +196,7 @@ export class Game {
       posHome: $('pos-home'),
       posAway: $('pos-away'),
       touchBtn: $('btn-touch'),
+      controlBtn: $('btn-control'),
       soundBtn: $('btn-sound-menu'),
       musicBtn: $('btn-music'),
       hudSound: $('btn-sound-hud'),
@@ -244,6 +259,28 @@ export class Game {
       this.saveSettings();
       this.applySettings();
     });
+    this.el.controlBtn.addEventListener('click', () => {
+      this.settings.control = this.settings.control === 'dpad' ? 'stick' : 'dpad';
+      this.saveSettings();
+      this.applySettings();
+      this.sfx.click();
+    });
+    const dpadBtns = { 'dpad-up': [0, 1], 'dpad-down': [0, -1], 'dpad-left': [-1, 0], 'dpad-right': [1, 0] };
+    for (const [id, [dx, dy]] of Object.entries(dpadBtns)) {
+      const btn = document.getElementById(id);
+      btn.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        this.dpad.x = dx;
+        this.dpad.y = dy;
+      });
+      const release = () => {
+        this.dpad.x = 0;
+        this.dpad.y = 0;
+      };
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('pointerleave', release);
+    }
     this.el.soundBtn.addEventListener('click', () => this.toggleSound());
     this.el.musicBtn.addEventListener('click', () => this.toggleMusic());
     this.el.hudSound.addEventListener('click', () => this.toggleSound());
@@ -326,6 +363,7 @@ export class Game {
 
   applySettings() {
     document.body.classList.toggle('touch-on', !!this.settings.touch);
+    document.body.classList.toggle('dpad-on', this.settings.control === 'dpad');
     for (const btn of document.querySelectorAll('.seg-btn[data-min]')) {
       btn.classList.toggle('active', Number(btn.dataset.min) * 60 === this.settings.duration);
     }
@@ -333,6 +371,7 @@ export class Game {
       btn.classList.toggle('active', btn.dataset.lang === this.settings.lang);
     }
     this.el.touchBtn.textContent = this.settings.touch ? t('menu.touchOn') : t('menu.touchOff');
+    this.el.controlBtn.textContent = this.settings.control === 'dpad' ? t('menu.controlDpad') : t('menu.controlStick');
     this.el.soundBtn.textContent = this.settings.sound ? t('menu.soundOn') : t('menu.soundOff');
     this.el.musicBtn.textContent = this.settings.music ? t('menu.musicOn') : t('menu.musicOff');
     this.el.hudSound.textContent = this.settings.sound ? '🔊' : '🔇';
@@ -546,10 +585,31 @@ export class Game {
   // ---------- main loop ----------
 
   frame() {
+    // FPS sampling on real time (drives the quality scaler).
+    const now = performance.now();
+    const realDt = (now - (this._fpsLast || now)) / 1000;
+    this._fpsLast = now;
+    this._fpsAcc += realDt;
+    this._fpsFrames += 1;
+    if (this._fpsAcc >= 2) {
+      this.fpsAvg = this._fpsFrames / this._fpsAcc;
+      this._fpsAcc = 0;
+      this._fpsFrames = 0;
+      this.updateQuality();
+    }
+    // Hitstop freezes the sim briefly; it decays in real time even when
+    // the render is skipped at lowest quality.
+    if (this.hitstop > 0) this.hitstop -= realDt;
+    // 30 FPS render cap at lowest quality (low-end mobile).
+    if (this.quality === 0) {
+      this._frameToggle = !this._frameToggle;
+      if (this._frameToggle) return;
+    }
     const rawDt = Math.min(this.clock.getDelta(), 0.05);
     // Goal replay: brief slow-motion at the start of the goal moment.
     this.timeScale = this.state === 'goal' && this.goalTimer > 1.4 ? 0.35 : 1;
-    const dt = rawDt * this.timeScale;
+    let dt = rawDt * this.timeScale;
+    if (this.hitstop > 0) dt = 0;
     if (this.state === 'play') {
       this.time = Math.max(0, this.time - dt);
       if (this.time <= 0) this.endMatch();
@@ -557,6 +617,7 @@ export class Game {
     if (this.state === 'play' || this.state === 'kickoff' || this.state === 'goal') {
       this.simulate(dt);
     } else if (this.state === 'menu' || this.state === 'ended') {
+      this.elapsed += dt;
       this.animateAll(dt);
       this.syncBallMesh(dt);
     }
@@ -564,6 +625,33 @@ export class Game {
     this.confetti.update(dt);
     this.updateHUD();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  // Quality scaler (Stage 5): step down when FPS stays low, recover
+  // only from medium to high after sustained smooth frames; lowest
+  // level never scales back up mid-match.
+  updateQuality() {
+    if (this.fpsAvg < 28 && this.quality > 0) {
+      this.quality -= 1;
+      this._goodTime = 0;
+      this.applyQuality();
+    } else if (this.fpsAvg > 52 && this.quality === 1) {
+      this._goodTime += 2;
+      if (this._goodTime >= 10) {
+        this.quality = 2;
+        this._goodTime = 0;
+        this.applyQuality();
+      }
+    } else {
+      this._goodTime = 0;
+    }
+  }
+
+  applyQuality() {
+    const pr = [1, 1.5, 2][this.quality];
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pr));
+    this.confetti.maxCount = [60, 120, 180][this.quality];
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
   simulate(dt) {
@@ -627,6 +715,10 @@ export class Game {
     if (Math.hypot(this.stick.x, this.stick.y) > 0.14) {
       x += this.stick.x;
       z -= this.stick.y;
+    }
+    if (this.settings.control === 'dpad') {
+      x += this.dpad.x;
+      z -= this.dpad.y;
     }
     const len = Math.hypot(x, z);
     if (len > 1) {
@@ -1091,6 +1183,13 @@ export class Game {
         b.pos.x = Math.sign(b.pos.x) * limX;
         b.vel.x = -Math.sign(b.vel.x) * Math.abs(b.vel.x) * 0.55;
       }
+      // Over the bar: a ball above the crossbar must bounce back instead
+      // of flying through the goal into the stands (unreachable ball).
+      if (Math.abs(b.pos.x) > limX && Math.abs(b.pos.z) < PITCH.goalHalf && b.pos.y >= PITCH.goalH) {
+        b.pos.x = Math.sign(b.pos.x) * limX;
+        b.vel.x = -Math.sign(b.vel.x) * Math.abs(b.vel.x) * 0.5;
+        b.vel.y = Math.abs(b.vel.y) * 0.3;
+      }
       if (b.vel.lengthSq() < 0.02 && b.pos.y <= PITCH.ballR + 0.01) b.vel.set(0, 0, 0);
 
       if (this.state === 'play') this.tryPickup(dt);
@@ -1219,6 +1318,7 @@ export class Game {
       new THREE.Vector3(TEAMS[team].goalX, 1.4, clamp(this.ball.pos.z, -1.6, 1.6)),
     );
     this.shake = 0.55;
+    this.hitstop = 0.09; // brief freeze before the slow-mo replay
     this.sfx.goal();
     this.el.goal.className = `show ${team}`;
     this.refreshGoalText();
@@ -1264,7 +1364,6 @@ export class Game {
   // ---------- presentation ----------
 
   animateAll(dt) {
-    this.elapsed += dt;
     const playing = this.state === 'play' || this.state === 'kickoff';
     for (const p of this.players) {
       const sp = Math.hypot(p.vel.x, p.vel.z);
@@ -1298,6 +1397,7 @@ export class Game {
       p.ring.rotation.z += dt * 1.4;
     }
     this.goalGlow.update(dt);
+    this.phones.update(dt);
   }
 
   updateChargeUI() {
@@ -1349,8 +1449,9 @@ export class Game {
     this.lookTarget.lerp(look, 1 - Math.exp(-5 * dt));
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 1.6);
-      this.camera.position.x += (Math.random() - 0.5) * this.shake * 0.5;
-      this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.4;
+      const amp = this.shake * this.shake; // trauma²: small shakes stay subtle
+      this.camera.position.x += (Math.random() - 0.5) * amp * 0.5;
+      this.camera.position.y += (Math.random() - 0.5) * amp * 0.4;
     }
     this.camera.lookAt(this.lookTarget);
   }

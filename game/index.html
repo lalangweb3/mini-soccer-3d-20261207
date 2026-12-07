@@ -14,6 +14,14 @@
 <body>
   <div id="app"></div>
 
+  <div id="loading">
+    <div class="load-card">
+      <div class="load-title">MINI<span>SOCCER</span></div>
+      <div class="load-bar"><div class="load-fill"></div></div>
+      <p data-i18n="loading.text">Memuat stadion…</p>
+    </div>
+  </div>
+
   <div id="hud" class="hidden">
     <div class="scorebug">
       <div class="chip home">
@@ -86,6 +94,7 @@
         </div>
         <div class="opt-row two">
           <button id="btn-touch" class="ghost">Kontrol sentuh: OFF</button>
+          <button id="btn-control" class="ghost">Kontrol: Joystick</button>
           <button id="btn-sound-menu" class="ghost">Suara: ON</button>
           <button id="btn-music" class="ghost">Musik: ON</button>
           <button id="btn-fullscreen" class="ghost icon" data-i18n-aria="aria.fullscreen" aria-label="Layar penuh">⛶</button>
@@ -138,6 +147,12 @@
     <div id="stick">
       <div id="knob"></div>
       <span class="stick-label" data-i18n="touch.move">GERAK</span>
+    </div>
+    <div id="dpad">
+      <button id="dpad-up" class="dpad-btn" aria-label="Atas">▲</button>
+      <button id="dpad-left" class="dpad-btn" aria-label="Kiri">◀</button>
+      <button id="dpad-right" class="dpad-btn" aria-label="Kanan">▶</button>
+      <button id="dpad-down" class="dpad-btn" aria-label="Bawah">▼</button>
     </div>
     <button id="btn-pass" class="action pass">PASS<small>X</small></button>
     <button id="btn-shoot" class="action shoot">SHOOT<small>SPACE</small></button>

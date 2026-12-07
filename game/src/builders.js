@@ -99,10 +99,12 @@ function crowdTexture() {
   const H = 128;
   const c = makeCanvas(W, H);
   const g = c.getContext('2d');
-  g.fillStyle = '#070d15';
+  // Night stands are dark — the crowd rows and dots must be bright
+  // enough to read at a glance (Stage 5: crowd visible in the dark).
+  g.fillStyle = '#101c2b';
   g.fillRect(0, 0, W, H);
   for (let row = 0; row < 11; row++) {
-    g.fillStyle = row % 2 ? '#0a111a' : '#0c1621';
+    g.fillStyle = row % 2 ? '#131f30' : '#182a3d';
     g.fillRect(0, row * 12, W, 11);
   }
   // Aisles.
@@ -110,17 +112,27 @@ function crowdTexture() {
     g.fillStyle = 'rgba(0,0,0,0.55)';
     g.fillRect(aisle * 64 + 30, 0, 5, H);
   }
-  const colors = ['#16304d', '#1d3f66', '#3c171a', '#4a1d20', '#20364d', '#2a2a33', '#5a4a2a', '#253c58'];
+  const colors = ['#2c5a8a', '#3d6ea8', '#7a2a2e', '#9a3438', '#3a5a7a', '#4a4a5a', '#a8843a', '#476a94', '#c9d6e8', '#e8b06a'];
   for (let row = 0; row < 11; row++) {
-    for (let i = 0; i < 64; i++) {
-      const x = (i / 64) * W + Math.random() * 5;
+    for (let i = 0; i < 96; i++) {
+      const x = (i / 96) * W + Math.random() * 5;
       const y = row * 11 + 3 + Math.random() * 5;
-      g.globalAlpha = 0.5 + Math.random() * 0.35;
+      g.globalAlpha = 0.75 + Math.random() * 0.25;
       g.fillStyle = colors[(Math.random() * colors.length) | 0];
       g.beginPath();
-      g.arc(x, y, 1 + Math.random() * 1.2, 0, Math.PI * 2);
+      g.arc(x, y, 1.2 + Math.random() * 1.4, 0, Math.PI * 2);
       g.fill();
     }
+  }
+  // Phone screens: a few bright glowing dots scattered through the dark.
+  for (let i = 0; i < 46; i++) {
+    const x = Math.random() * W;
+    const y = Math.random() * H;
+    g.globalAlpha = 0.9;
+    g.fillStyle = ['#ffffff', '#bfe3ff', '#ffe9b0', '#9fd8ff'][(Math.random() * 4) | 0];
+    g.beginPath();
+    g.arc(x, y, 1.6 + Math.random() * 1.2, 0, Math.PI * 2);
+    g.fill();
   }
   g.globalAlpha = 1;
   const t = texture(c);
@@ -378,7 +390,17 @@ export function createArena() {
     }
   }
 
-  const crowdMat = new THREE.MeshStandardMaterial({ map: crowdTexture(), color: 0x9fb0c4, roughness: 1 });
+  // Crowd must read in the dark stands: the texture doubles as an
+  // emissive map, so the dots glow softly without extra lights.
+  const crowdTex = crowdTexture();
+  const crowdMat = new THREE.MeshStandardMaterial({
+    map: crowdTex,
+    color: 0x9fb0c4,
+    roughness: 1,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.5,
+    emissiveMap: crowdTex,
+  });
   for (const side of [-1, 1]) {
     addStand(group, true, side, crowdMat);
     addStand(group, false, side, crowdMat);
@@ -614,9 +636,65 @@ export class GoalGlow {
   }
 }
 
+export class CrowdPhones {
+  // Glowing phone screens scattered through the dark stands (Stage 5):
+  // one additive Points draw call, no lights, no shadows. Positions
+  // match the stand steps built in addStand (side + end stands).
+  constructor(scene) {
+    const positions = [];
+    const colors = [];
+    const palette = [
+      new THREE.Color(0xffffff),
+      new THREE.Color(0xbfe3ff),
+      new THREE.Color(0xffe9b0),
+      new THREE.Color(0x9fd8ff),
+    ];
+    const c = new THREE.Color();
+    const add = (x, y, z) => {
+      positions.push(x, y, z);
+      c.copy(palette[(Math.random() * palette.length) | 0]).multiplyScalar(0.7 + Math.random() * 0.3);
+      colors.push(c.r, c.g, c.b);
+    };
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const y = 0.3 + i * 0.58 + 0.34;
+        for (let k = 0; k < 14; k++) add(-22 + Math.random() * 44, y, side * (12.4 + i * 1.25));
+        for (let k = 0; k < 9; k++) add(side * (18.6 + i * 1.25), y, -13.5 + Math.random() * 27);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    this.mat = new THREE.PointsMaterial({
+      size: 0.34,
+      sizeAttenuation: true,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.points = new THREE.Points(geo, this.mat);
+    this.points.frustumCulled = false;
+    scene.add(this.points);
+    this.t = 0;
+  }
+
+  // Gentle twinkle — the stands feel alive without animating the crowd.
+  update(dt) {
+    this.t += dt;
+    this.mat.opacity = 0.62 + 0.28 * Math.sin(this.t * 1.3);
+  }
+
+  get count() {
+    return this.points.geometry.attributes.position.count;
+  }
+}
+
 export class Confetti {
   constructor(scene) {
     this.count = 180;
+    this.maxCount = this.count;
     this.mesh = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(0.16, 0.1),
       new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
@@ -633,7 +711,9 @@ export class Confetti {
   burst(center, teamColor) {
     const palette = [teamColor, 0xffffff, 0xffc531, 0x7fd8ff, teamColor];
     this.parts.length = 0;
-    for (let i = 0; i < this.count; i++) {
+    // Quality scaler (Stage 5): fewer particles on low-end devices.
+    const n = Math.min(this.count, this.maxCount || this.count);
+    for (let i = 0; i < n; i++) {
       const angle = Math.random() * Math.PI * 2;
       const speed = 3 + Math.random() * 8;
       this.parts.push({
@@ -646,7 +726,16 @@ export class Confetti {
       this.color.setHex(palette[i % palette.length]);
       this.mesh.setColorAt(i, this.color);
     }
+    // Zero-scale the unused instances so a smaller burst never shows
+    // stale particles from an earlier, bigger burst.
+    for (let i = n; i < this.count; i++) {
+      this.dummy.position.set(0, -10, 0);
+      this.dummy.scale.setScalar(0);
+      this.dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, this.dummy.matrix);
+    }
     this.mesh.instanceColor.needsUpdate = true;
+    this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.visible = true;
   }
 

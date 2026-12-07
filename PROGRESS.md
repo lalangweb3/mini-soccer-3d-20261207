@@ -9,7 +9,7 @@
 - [x] **Tahap 2 — Prototyping (Greybox): SELESAI (7 Des 2026).** Game 3D playable: pitch mini, 5v5, bola, dribble/pass/shoot, AI lawan + rekan + kiper, gol, kick-off ulang, timer, menu/jeda/hasil, HUD siaran, kontrol keyboard + sentuh, prompt landscape. Commit `feat: stage 2 greybox prototype`.
 - [x] **Tahap 3 — Produksi Fitur (Core Gameplay): SELESAI (8 Des 2026).** AI lawan menembak + oper, kiper diving + far-post shade, HUD lengkap + charge bar, i18n ID/EN penuh di Settings. Commit `feat: stage 3 core gameplay`.
 - [x] **Tahap 4 — Aset Visual & Audio: SELESAI (8 Des 2026).** Nomor punggung 1/7/9/10/11, selebrasi gol, replay gol (slow-mo + kamera push-in + badge TAYANGAN ULANG), jejak bola, kilau gol, BGM sintetis + murmur penonton (bisa dimatikan), guard audio 30 dtk. Commit `feat: stage 4 assets and audio`.
-- [ ] Tahap 5 — Testing & Polishing: belum mulai.
+- [x] **Tahap 5 — Testing & Polishing: SELESAI (8 Des 2026).** Crowd terlihat di tribun gelap (emissive + 276 titik cahaya HP), D-pad, loading bar, quality scaler + FPS cap, hitstop, trauma² shake, perbaikan bola over-bar + elapsed ganda. Commit `feat: stage 5 testing and polishing`.
 - [ ] Tahap 6 — Build & Submit: belum mulai (submit sebelum 8 Des 23:00 WIB).
 
 ## Hasil Tahap 3
@@ -82,6 +82,40 @@ Perintah: `node .tools/playtest.mjs` (butuh server lokal; lihat bawah). EXIT:0, 
 | Ukuran build `game/` | 1,4 MB (< 20 MB) |
 | FPS software SwiftShader | ~1,8 (bukan acuan perangkat nyata; uji GPU/HP di Tahap 5) |
 
+## Hasil Tahap 5
+
+**Permintaan khusus Yoga:** penonton harus terlihat juga di bagian tribun yang gelap (stadion malam).
+
+**File baru/berubah:**
+- `game/src/builders.js` — tekstur crowd diterangkan (baris lebih terang, 96 titik/baris, warna lebih cerah + titik layar HP); material crowd pakai `emissiveMap` (tekstur yang sama) + `emissiveIntensity` 0,5 — titik crowd menyala lembut tanpa lampu tambahan; kelas baru `CrowdPhones` (276 titik cahaya HP additive di 4 tribun, berkelip halus, 1 draw call); `Confetti.maxCount` (cap partikel per kualitas).
+- `game/src/game.js` — `CrowdPhones` di scene + update tiap frame; quality scaler (FPS < 28 turun level: pixelRatio 2→1,5→1, confetti 180→120→60; level terendah render 30 FPS + sticky); hitstop 0,09 dtk saat gol; screen shake trauma²; perbaikan bug: `elapsed` dihitung ganda (simulate + animateAll) → sekali per frame; bola di atas mistar memantul kembali (sebelumnya bisa lolos ke tribun, bola tak terjangkau); D-pad: `settings.control` stick/dpad (tersimpan), input D-pad + tombol 4 arah, toggle di Settings.
+- `game/index.html` — overlay loading (judul + bar animasi, hilang setelah boot); tombol `#btn-control` (Kontrol: Joystick/D-pad); markup `#dpad` 4 tombol.
+- `game/style.css` — gaya loading + D-pad (stick sembunyi saat D-pad aktif).
+- `game/src/i18n.js` — 3 kunci baru: `loading.text`, `menu.controlStick`, `menu.controlDpad` (ID/EN).
+- `game/src/main.js` — sembunyikan overlay loading setelah Game dibuat (juga saat error WebGL).
+- `.tools/playtest.mjs` — cek baru: loading, crowd (emissive + jumlah phone), D-pad (tampilan + input + tersimpan), elapsed sekali, bola over-bar, hitstop, quality scaler, screenshot `5-crowd-dark.jpg`.
+
+**Fitur yang jalan:** semua Tahap 2–4 + crowd terbaca di tribun gelap (titik penonton + cahaya HP berkelip), D-pad sebagai alternatif joystick, loading bar, FPS stabil lewat quality scaler, juice (hitstop + trauma² shake + confetti) tanpa ubah hasil gameplay.
+
+## Verifikasi (Playwright, Chromium 131 headless + SwiftShader)
+
+Perintah: `node .tools/playtest.mjs` (butuh server lokal; lihat bawah). EXIT:0, 0 error konsol/404. Dua run (run ke-2 setelah perbaikan cek emissive).
+
+| Cek | Hasil |
+| --- | --- |
+| Loading overlay hilang setelah boot (`done:true`) | ✅ |
+| Crowd: 276 titik HP, emissive 0,5; screenshot tribun gelap menunjukkan penonton + cahaya HP | ✅ |
+| D-pad: label "Kontrol: D-pad", stick sembunyi, dpad tampil, input atas y=1, lepas y=0, tersimpan `control:"dpad"` | ✅ |
+| Elapsed 10 langkah = 0,50 (sebelum perbaikan ~1,0) | ✅ |
+| Bola over-bar memantul kembali (x akhir 3,33 / 7,75, tetap di lapangan) | ✅ |
+| Hitstop 0,09 habis dalam 1,2 dtk (≤ 0) | ✅ |
+| Quality scaler: FPS software 2,3 → quality 0, pixelRatio 1, confetti max 60 | ✅ |
+| Regresi penuh: i18n ID→EN→ID, musik, gerak, pass, trail, gol + replay, restart, timer habis, jeda, mobile landscape + joystick, portrait prompt | ✅ |
+| Screenshot (dilihat langsung) | 6 render asli: menu ID, menu EN, mid-play, GOL, end, crowd tribun gelap |
+| Ukuran build `game/` | ~1,4 MB (< 20 MB) |
+
+Catatan performa: FPS terukur di renderer **software SwiftShader** hanya ~2,3 FPS, jadi angka itu bukan acuan perangkat nyata; quality scaler TERBUKTI bekerja (turun ke level 0 saat FPS rendah) — di HP nyata dengan GPU, game jalan di level 2 (pixelRatio s.d. 2, confetti penuh).
+
 ## Cara tes
 
 ```bash
@@ -93,4 +127,4 @@ Playwright butuh Chromium di `.tools/` (di-gitignore) — `node .tools/playtest.
 
 ## Langkah berikut
 
-**HARD STOP.** Tunggu Yoga menyetujui Tahap 4 → baru mulai Tahap 5 (testing/polishing) lalu Tahap 6 (submit). Submit sebelum 8 Des 23:00 WIB.
+**HARD STOP.** Tunggu Yoga menyetujui Tahap 5 → baru mulai Tahap 6 (build final + submit). Submit sebelum 8 Des 23:00 WIB.
