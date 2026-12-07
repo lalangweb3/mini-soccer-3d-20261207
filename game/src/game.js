@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createArena, createPlayer, createBall, Confetti } from './builders.js';
+import { createArena, createPlayer, createBall, Confetti, BallTrail, GoalGlow } from './builders.js';
 import { Sfx } from './audio.js';
 import { t, setLang } from './i18n.js';
 
@@ -20,6 +20,7 @@ const DEFAULT_SETTINGS = {
   duration: 120,
   touch: typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches,
   sound: true,
+  music: true,
   lang: 'id',
 };
 
@@ -87,6 +88,9 @@ export class Game {
     };
     this.scene.add(this.ball.mesh, this.ball.shadow);
     this.confetti = new Confetti(this.scene);
+    this.trail = new BallTrail(this.scene);
+    this.goalGlow = new GoalGlow(this.scene);
+    this.timeScale = 1;
 
     this.state = 'menu';
     this.score = { home: 0, away: 0 };
@@ -131,6 +135,7 @@ export class Game {
       team,
       isGK,
       slot,
+      number: isGK ? '1' : ['7', '9', '10', '11'][(slot - 1) % 4],
       name: isGK ? t('player.gk') : names[(slot - 1) % names.length],
       mesh: parts.group,
       legs: parts.legs,
@@ -178,6 +183,7 @@ export class Game {
       posAway: $('pos-away'),
       touchBtn: $('btn-touch'),
       soundBtn: $('btn-sound-menu'),
+      musicBtn: $('btn-music'),
       hudSound: $('btn-sound-hud'),
       shootBtn: $('btn-shoot'),
       stick: $('stick'),
@@ -239,6 +245,7 @@ export class Game {
       this.applySettings();
     });
     this.el.soundBtn.addEventListener('click', () => this.toggleSound());
+    this.el.musicBtn.addEventListener('click', () => this.toggleMusic());
     this.el.hudSound.addEventListener('click', () => this.toggleSound());
 
     const stick = this.el.stick;
@@ -327,6 +334,7 @@ export class Game {
     }
     this.el.touchBtn.textContent = this.settings.touch ? t('menu.touchOn') : t('menu.touchOff');
     this.el.soundBtn.textContent = this.settings.sound ? t('menu.soundOn') : t('menu.soundOff');
+    this.el.musicBtn.textContent = this.settings.music ? t('menu.musicOn') : t('menu.musicOff');
     this.el.hudSound.textContent = this.settings.sound ? '🔊' : '🔇';
     this.sfx.setMuted(!this.settings.sound);
   }
@@ -376,6 +384,23 @@ export class Game {
     if (this.settings.sound) this.sfx.click();
   }
 
+  toggleMusic() {
+    this.settings.music = !this.settings.music;
+    this.saveSettings();
+    this.applySettings();
+    if (
+      this.settings.music &&
+      this.settings.sound &&
+      (this.state === 'play' || this.state === 'kickoff' || this.state === 'goal')
+    ) {
+      this.sfx.ensure();
+      this.sfx.startBgm();
+    } else {
+      this.sfx.stopBgm();
+    }
+    if (this.settings.music) this.sfx.click();
+  }
+
   resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -390,6 +415,8 @@ export class Game {
     this.state = 'menu';
     this.shootHeld = false;
     this.charge = 0;
+    this.sfx.stopBgm();
+    this.sfx.stopCrowd();
     this.hideKickoff();
     this.el.goal.classList.remove('show');
     this.el.hud.classList.add('hidden');
@@ -406,6 +433,8 @@ export class Game {
 
   startMatch() {
     this.sfx.ensure();
+    if (this.settings.sound && this.settings.music) this.sfx.startBgm();
+    if (this.settings.sound) this.sfx.startCrowd();
     this.score = { home: 0, away: 0 };
     this.stats = { home: { shots: 0, possession: 0 }, away: { shots: 0, possession: 0 } };
     this.time = this.settings.duration;
@@ -428,6 +457,7 @@ export class Game {
     this.state = 'paused';
     this.shootHeld = false;
     this.charge = 0;
+    this.sfx.setBgmPaused(true);
     this.updateChargeUI();
     this.el.pause.classList.remove('hidden');
   }
@@ -435,12 +465,15 @@ export class Game {
   resume() {
     if (this.state !== 'paused') return;
     this.state = this.prevState || 'play';
+    this.sfx.setBgmPaused(false);
     this.el.pause.classList.add('hidden');
   }
 
   endMatch() {
     this.state = 'ended';
     this.sfx.end();
+    this.sfx.stopCrowd();
+    this.sfx.stopBgm();
     this.ball.owner = null;
     this.refreshEndTexts();
     this.el.end.classList.remove('hidden');
@@ -513,7 +546,10 @@ export class Game {
   // ---------- main loop ----------
 
   frame() {
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const rawDt = Math.min(this.clock.getDelta(), 0.05);
+    // Goal replay: brief slow-motion at the start of the goal moment.
+    this.timeScale = this.state === 'goal' && this.goalTimer > 1.4 ? 0.35 : 1;
+    const dt = rawDt * this.timeScale;
     if (this.state === 'play') {
       this.time = Math.max(0, this.time - dt);
       if (this.time <= 0) this.endMatch();
@@ -522,7 +558,7 @@ export class Game {
       this.simulate(dt);
     } else if (this.state === 'menu' || this.state === 'ended') {
       this.animateAll(dt);
-      this.syncBallMesh();
+      this.syncBallMesh(dt);
     }
     this.updateCamera(dt);
     this.confetti.update(dt);
@@ -1006,7 +1042,7 @@ export class Game {
   updateBall(dt) {
     const b = this.ball;
     if (this.state === 'goal' || this.state === 'ended') {
-      this.syncBallMesh();
+      this.syncBallMesh(dt);
       return;
     }
     if (b.owner) {
@@ -1060,10 +1096,10 @@ export class Game {
       if (this.state === 'play') this.tryPickup(dt);
     }
     this.spinBall(dt);
-    this.syncBallMesh();
+    this.syncBallMesh(dt);
   }
 
-  syncBallMesh() {
+  syncBallMesh(dt = 0.016) {
     const b = this.ball;
     b.mesh.position.copy(b.pos);
     b.shadow.position.set(b.pos.x, 0.014, b.pos.z);
@@ -1071,6 +1107,7 @@ export class Game {
     const s = clamp(1 - h * 0.22, 0.35, 1);
     b.shadow.scale.setScalar(s);
     b.shadow.material.opacity = 0.3 * s;
+    this.trail.update(b.pos, Math.hypot(b.vel.x, b.vel.z), dt);
   }
 
   spinBall(dt) {
@@ -1178,6 +1215,9 @@ export class Game {
       new THREE.Vector3(TEAMS[team].goalX, 1.6, clamp(this.ball.pos.z, -1.6, 1.6)),
       TEAMS[team].color,
     );
+    this.goalGlow.burst(
+      new THREE.Vector3(TEAMS[team].goalX, 1.4, clamp(this.ball.pos.z, -1.6, 1.6)),
+    );
     this.shake = 0.55;
     this.sfx.goal();
     this.el.goal.className = `show ${team}`;
@@ -1241,6 +1281,15 @@ export class Game {
         p.legs[1].rotation.x = -Math.sin(phase * Math.PI) * 1.5;
         p.arms[0].rotation.x = Math.sin(phase * Math.PI) * 0.5;
       }
+      // Goal celebration: scoring team near the goal raises arms and jumps.
+      if (this.state === 'goal' && this.lastGoal && p.team === this.lastGoal.team) {
+        const gx = TEAMS[p.team].goalX;
+        if (Math.hypot(p.pos.x - gx, p.pos.z) < 10) {
+          p.arms[0].rotation.x = -2.6;
+          p.arms[1].rotation.x = -2.6;
+          p.bob = Math.abs(Math.sin(this.elapsed * 6 + p.jitter)) * 0.24;
+        }
+      }
       if (sp > 0.25) {
         p.mesh.rotation.y = dampAngle(p.mesh.rotation.y, Math.atan2(p.vel.x, p.vel.z), 14, dt);
       }
@@ -1248,6 +1297,7 @@ export class Game {
       p.ring.visible = playing && p === this.active;
       p.ring.rotation.z += dt * 1.4;
     }
+    this.goalGlow.update(dt);
   }
 
   updateChargeUI() {
@@ -1283,6 +1333,11 @@ export class Game {
       const t = performance.now() * 0.00007;
       desired = new THREE.Vector3(Math.sin(t) * 7, 13.5, 23.5);
       look = new THREE.Vector3(0, 0.4, 0);
+    } else if (this.state === 'goal' && this.lastGoal) {
+      // Replay push-in: camera closes on the goal mouth.
+      const gx = TEAMS[this.lastGoal.team].goalX;
+      desired = new THREE.Vector3(gx * 0.55, 7.5, 13);
+      look = new THREE.Vector3(gx * 0.92, 1.1, 0);
     } else {
       const b = this.ball.pos;
       const aspect = this.camera.aspect || 1.7;

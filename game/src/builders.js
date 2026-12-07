@@ -172,6 +172,21 @@ function adTexture(text, bg, accent) {
   return texture(c);
 }
 
+function numberTexture(num) {
+  const c = makeCanvas(128, 128);
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 128, 128);
+  g.font = '900 84px system-ui, Segoe UI, Roboto, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineWidth = 10;
+  g.strokeStyle = 'rgba(0,0,0,0.85)';
+  g.strokeText(num, 64, 70);
+  g.fillStyle = '#ffffff';
+  g.fillText(num, 64, 70);
+  return texture(c);
+}
+
 function ballTexture() {
   const W = 512;
   const H = 256;
@@ -432,6 +447,24 @@ export function createPlayer(teamKey, isGK, variant = 0) {
   torso.position.y = 1.03;
   group.add(torso);
 
+  // Jersey number: big on the back (broadcast camera sees backs most),
+  // small on the chest. GK wears 1, outfield 7 / 9 / 10 / 11.
+  const number = isGK ? '1' : ['7', '9', '10', '11'][(variant - 1 + 4) % 4];
+  const numTex = numberTexture(number);
+  const numBack = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.34, 0.34),
+    new THREE.MeshBasicMaterial({ map: numTex, transparent: true, depthWrite: false }),
+  );
+  numBack.position.set(0, 1.03, -0.225);
+  numBack.rotation.y = Math.PI;
+  group.add(numBack);
+  const numFront = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.17, 0.17),
+    new THREE.MeshBasicMaterial({ map: numTex, transparent: true, depthWrite: false }),
+  );
+  numFront.position.set(0, 1.03, 0.225);
+  group.add(numFront);
+
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.27, 1.17, 0);
@@ -485,6 +518,100 @@ export function createBall() {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.014;
   return { mesh, shadow };
+}
+
+export class BallTrail {
+  constructor(scene) {
+    this.max = 26;
+    this.points = []; // {x, y, z, age}, newest first
+    this.geo = new THREE.BufferGeometry();
+    this.positions = new Float32Array(this.max * 3);
+    this.colors = new Float32Array(this.max * 3);
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
+    this.geo.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
+    this.line = new THREE.Line(
+      this.geo,
+      new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.line.frustumCulled = false;
+    this.line.visible = false;
+    scene.add(this.line);
+  }
+
+  update(pos, speed, dt) {
+    for (const p of this.points) p.age += dt;
+    while (this.points.length && this.points[this.points.length - 1].age > 0.45) this.points.pop();
+    if (speed > 7) {
+      this.points.unshift({ x: pos.x, y: pos.y, z: pos.z, age: 0 });
+      if (this.points.length > this.max) this.points.length = this.max;
+    }
+    const n = this.points.length;
+    this.line.visible = n > 1;
+    if (!this.line.visible) return;
+    for (let i = 0; i < this.max; i++) {
+      const p = this.points[Math.min(i, n - 1)];
+      this.positions[i * 3] = p.x;
+      this.positions[i * 3 + 1] = p.y;
+      this.positions[i * 3 + 2] = p.z;
+      const fade = Math.max(0, 1 - p.age / 0.45) * (1 - i / this.max);
+      this.colors[i * 3] = fade;
+      this.colors[i * 3 + 1] = fade * 0.95;
+      this.colors[i * 3 + 2] = fade * 0.8;
+    }
+    this.geo.attributes.position.needsUpdate = true;
+    this.geo.attributes.color.needsUpdate = true;
+  }
+
+  get count() {
+    return this.points.length;
+  }
+}
+
+export class GoalGlow {
+  constructor(scene) {
+    const c = makeCanvas(128, 128);
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(64, 64, 2, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.35, 'rgba(255,220,120,0.5)');
+    grad.addColorStop(1, 'rgba(255,220,120,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    this.sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: texture(c),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        opacity: 0,
+      }),
+    );
+    this.sprite.visible = false;
+    scene.add(this.sprite);
+    this.life = 0;
+  }
+
+  burst(pos) {
+    this.sprite.position.set(pos.x, 1.4, pos.z);
+    this.sprite.scale.set(1, 1, 1);
+    this.sprite.material.opacity = 0.95;
+    this.sprite.visible = true;
+    this.life = 1.6;
+  }
+
+  update(dt) {
+    if (this.life <= 0) return;
+    this.life -= dt;
+    const k = Math.max(0, this.life / 1.6);
+    this.sprite.scale.setScalar(1 + (1 - k) * 7);
+    this.sprite.material.opacity = 0.95 * k;
+    if (this.life <= 0) this.sprite.visible = false;
+  }
 }
 
 export class Confetti {

@@ -621,6 +621,19 @@ kbd {
   backdrop-filter: blur(6px);
 }
 
+#goal-replay {
+  margin-top: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 197, 49, 0.55);
+  background: rgba(4, 10, 19, 0.72);
+  font-size: clamp(9px, 1.2vw, 11px);
+  font-weight: 900;
+  letter-spacing: 0.34em;
+  color: var(--gold);
+  text-transform: uppercase;
+}
+
 @keyframes goalPop {
   0% {
     transform: scale(1.45) rotate(-2deg);

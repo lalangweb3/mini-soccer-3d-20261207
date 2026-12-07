@@ -20,6 +20,8 @@ export const STRINGS = {
   'menu.touchOff': { id: 'Kontrol sentuh: OFF', en: 'Touch controls: OFF' },
   'menu.soundOn': { id: 'Suara: ON', en: 'Sound: ON' },
   'menu.soundOff': { id: 'Suara: OFF', en: 'Sound: OFF' },
+  'menu.musicOn': { id: 'Musik: ON', en: 'Music: ON' },
+  'menu.musicOff': { id: 'Musik: OFF', en: 'Music: OFF' },
   'menu.play': { id: 'MULAI PERTANDINGAN', en: 'START MATCH' },
   'menu.hintMove': { id: 'gerak', en: 'move' },
   'menu.hintPass': { id: 'pass', en: 'pass' },
@@ -50,6 +52,7 @@ export const STRINGS = {
   'end.menu': { id: 'MENU UTAMA', en: 'MAIN MENU' },
   // Goal / kick-off
   'goal.text': { id: 'GOL!', en: 'GOAL!' },
+  'goal.replay': { id: 'TAYANGAN ULANG', en: 'REPLAY' },
   'kickoff.text': { id: 'KICK-OFF', en: 'KICK-OFF' },
   // Touch controls
   'touch.move': { id: 'GERAK', en: 'MOVE' },

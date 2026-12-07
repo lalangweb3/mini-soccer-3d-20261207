@@ -8,7 +8,7 @@
 - [x] **Tahap 1 — Pra-Produksi: SELESAI (7 Des 09:00 WIB).** Folder + git init, ROADMAP.md + PROGRESS.md.
 - [x] **Tahap 2 — Prototyping (Greybox): SELESAI (7 Des 2026).** Game 3D playable: pitch mini, 5v5, bola, dribble/pass/shoot, AI lawan + rekan + kiper, gol, kick-off ulang, timer, menu/jeda/hasil, HUD siaran, kontrol keyboard + sentuh, prompt landscape. Commit `feat: stage 2 greybox prototype`.
 - [x] **Tahap 3 — Produksi Fitur (Core Gameplay): SELESAI (8 Des 2026).** AI lawan menembak + oper, kiper diving + far-post shade, HUD lengkap + charge bar, i18n ID/EN penuh di Settings. Commit `feat: stage 3 core gameplay`.
-- [ ] Tahap 4 — Aset Visual & Audio: belum mulai.
+- [x] **Tahap 4 — Aset Visual & Audio: SELESAI (8 Des 2026).** Nomor punggung 1/7/9/10/11, selebrasi gol, replay gol (slow-mo + kamera push-in + badge TAYANGAN ULANG), jejak bola, kilau gol, BGM sintetis + murmur penonton (bisa dimatikan), guard audio 30 dtk. Commit `feat: stage 4 assets and audio`.
 - [ ] Tahap 5 — Testing & Polishing: belum mulai.
 - [ ] Tahap 6 — Build & Submit: belum mulai (submit sebelum 8 Des 23:00 WIB).
 
@@ -47,6 +47,41 @@ Perintah: `node .tools/playtest.mjs` (butuh server lokal; lihat bawah). EXIT:0, 
 
 Catatan performa: FPS terukur di renderer **software SwiftShader** hanya ~1,9 FPS, jadi angka itu bukan acuan perangkat nyata; uji FPS GPU/HP masuk Tahap 5.
 
+## Hasil Tahap 4
+
+**Keputusan aset: 100% prosedural + sintetis (tanpa unduhan eksternal).** Semua visual dibangun dari kode sendiri (primitif Three.js + tekstur canvas) dan semua audio disintesis Web Audio — nol file eksternal, nol risiko lisensi, nol ketergantungan network, build tetap statis/offline. Ini memenuhi ROADMAP (aset CC0/MIT) dengan risiko nol dan lebih cepat dari mengunduh + mengonversi model GLB di jendela waktu yang mepet.
+
+**File baru/berubah:**
+- `game/src/builders.js` — nomor punggung: tekstur canvas angka (besar di punggung, kecil di dada), GK 1, lapangan 7/9/10/11; kelas baru `BallTrail` (garis additive 26 titik, memudar 0,45 dtk, hanya saat bola cepat) dan `GoalGlow` (sprite radial membesar + memudar 1,6 dtk). Arena Tahap 2/3 sudah lengkap (rumput bergaris, tribun + crowd, floodlight, papan iklan, gawang berjala) — dipertahankan.
+- `game/src/audio.js` — `Sfx.ensure()` diperkuat: try/catch + flag `dead` + watchdog global 30 dtk bila AudioContext tidak pernah 'running' (pelajaran Warung Senja; nol file audio jadi timeout 20 dtk/file terpenuhi secara vakum); BGM ringan sintetis (pad akor C–G–Am–F + bass, scheduler lookahead, gain rendah) + murmur penonton (loop noise bandpass 480 Hz, gain 0,02); `startBgm/stopBgm/setBgmPaused/bgmOn`, `startCrowd/stopCrowd`.
+- `game/src/i18n.js` — 3 kunci baru: `goal.replay` (TAYANGAN ULANG/REPLAY), `menu.musicOn/Off` (Musik: ON/OFF). Total 50+ kunci, semua teks UI lewat tabel ini.
+- `game/index.html` — tombol `btn-music` di Settings; badge `#goal-replay` di dalam `#goal-banner`.
+- `game/style.css` — gaya `#goal-replay` (pill emas).
+- `game/src/game.js` — `settings.music` (default true, tersimpan); `toggleMusic()`; BGM + crowd mulai saat `startMatch`, berhenti di `showMenu`/`endMatch`, di-duck saat jeda; `scoreGoal()` memicu `goalGlow.burst()`; `frame()` slow-mo 0,35× di awal momen gol (goalTimer > 1,4); `syncBallMesh(dt)` menggerakkan trail; `animateAll()` selebrasi gol (tim pencetak dekat gawang: tangan ke atas + lompat) + `goalGlow.update()`; `updateCamera()` push-in ke mulut gawang saat gol; `makePlayer()` simpan `number` untuk verifikasi.
+- `.tools/playtest.mjs` — cek baru: nomor punggung, toggle musik (label + localStorage), jejak bola, badge replay, flag `bgm`/`audioDead` saat gol.
+
+**Fitur yang jalan:** semua Tahap 3 + nomor punggung terbaca di punggung pemain, selebrasi gol, replay gol (slow-mo + kamera mendekat + badge), jejak bola saat tembakan keras, kilau gol, BGM + murmur penonton yang bisa dimatikan di Settings (tersimpan), audio tidak pernah menggantung.
+
+## Verifikasi (Playwright, Chromium 131 headless + SwiftShader)
+
+Perintah: `node .tools/playtest.mjs` (butuh server lokal; lihat bawah). EXIT:0, 0 error konsol/404.
+
+| Cek | Hasil |
+| --- | --- |
+| Nomor punggung home/away: 1, 7, 9, 10, 11 | ✅ |
+| i18n default ID → EN (semua teks berubah, termasuk "Music: ON") → reload tetap EN → kembali ID | ✅ |
+| Toggle Musik: OFF tersimpan `music:false`, ON tersimpan `music:true` | ✅ |
+| Kick-off → play, gerak keyboard 5,02 unit, pass (aiPasses 1) | ✅ |
+| Jejak bola: 3 titik, visible setelah tembakan keras | ✅ |
+| Charge 1,0 → gol 1-0; gol tap-in → banner "GOL!", "METRO FC · RAKA · 2 - 0", badge "TAYANGAN ULANG", `bgm:true`, `audioDead:false` | ✅ |
+| Gol → kick-off ulang → play; timer habis → layar akhir "METRO FC MENANG" 2 – 0 | ✅ |
+| Jeda/lanjut via ESC | ✅ |
+| Mobile landscape 844×390: kontrol sentuh tampil, joystick gerakkan pemain | ✅ |
+| Portrait 390×844: prompt putar perangkat tampil, tombol lanjut berfungsi | ✅ |
+| Screenshot (dilihat langsung) | 5 render asli: menu ID, menu EN, mid-play, GOL, end |
+| Ukuran build `game/` | 1,4 MB (< 20 MB) |
+| FPS software SwiftShader | ~1,8 (bukan acuan perangkat nyata; uji GPU/HP di Tahap 5) |
+
 ## Cara tes
 
 ```bash
@@ -58,4 +93,4 @@ Playwright butuh Chromium di `.tools/` (di-gitignore) — `node .tools/playtest.
 
 ## Langkah berikut
 
-**HARD STOP.** Tunggu Yoga menyetujui Tahap 3 → baru mulai Tahap 4 (aset visual low-poly + SFX). Submit Tahap 6 sebelum 8 Des 23:00 WIB.
+**HARD STOP.** Tunggu Yoga menyetujui Tahap 4 → baru mulai Tahap 5 (testing/polishing) lalu Tahap 6 (submit). Submit sebelum 8 Des 23:00 WIB.
