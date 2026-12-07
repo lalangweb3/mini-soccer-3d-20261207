@@ -1,5 +1,9 @@
 # Mini Soccer — Metro League 5v5
 
+[![make.fun · best-soccer-game-20261207-1600](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+[![rank](https://make.fun/badge/best-soccer-game-20261207-1600/lalangweb3/mini-soccer-3d-20261207/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+[![reward](https://make.fun/badge/best-soccer-game-20261207-1600/lalangweb3/mini-soccer-3d-20261207/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+
 A floodlit, small-sided football game in the browser. Take control of **Metro FC** against **Aurora United** on a compact pitch: fast tempo, quick passing, charged shots and a keeper who actually dives for the ball.
 
 Built with **Three.js (WebGL2)**, plain ES modules and no third-party runtime services. Everything runs offline from `game/` — no network requests, no build step.

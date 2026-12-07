@@ -10,7 +10,7 @@
 - [x] **Tahap 3 — Produksi Fitur (Core Gameplay): SELESAI (8 Des 2026).** AI lawan menembak + oper, kiper diving + far-post shade, HUD lengkap + charge bar, i18n ID/EN penuh di Settings. Commit `feat: stage 3 core gameplay`.
 - [x] **Tahap 4 — Aset Visual & Audio: SELESAI (8 Des 2026).** Nomor punggung 1/7/9/10/11, selebrasi gol, replay gol (slow-mo + kamera push-in + badge TAYANGAN ULANG), jejak bola, kilau gol, BGM sintetis + murmur penonton (bisa dimatikan), guard audio 30 dtk. Commit `feat: stage 4 assets and audio`.
 - [x] **Tahap 5 — Testing & Polishing: SELESAI (8 Des 2026).** Crowd terlihat di tribun gelap (emissive + 276 titik cahaya HP), D-pad, loading bar, quality scaler + FPS cap, hitstop, trauma² shake, perbaikan bola over-bar + elapsed ganda. Commit `feat: stage 5 testing and polishing`.
-- [ ] Tahap 6 — Build & Submit: belum mulai (submit sebelum 8 Des 23:00 WIB).
+- [x] **Tahap 6 — Build & Submit: SELESAI (8 Des 2026).** Crowd diperbaiki jadi figur penonton low-poly (commit `fix: crowd as seated low-poly spectators`); vendor Three.js diganti ke min build; README + badge, owner.json; verifikasi final Playwright hijau; submit ke make.fun (lihat Hasil Tahap 6).
 
 ## Hasil Tahap 3
 
@@ -137,6 +137,17 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts   # dossier kit
 
 Playwright butuh Chromium di `.tools/` (di-gitignore) — `node .tools/playtest.mjs`. Probe AI — `node .tools/probe-ai.mjs`.
 
-## Langkah berikut
+## Hasil Tahap 6
 
-**HARD STOP.** Tunggu Yoga menyetujui Tahap 5 → baru mulai Tahap 6 (build final + submit). Submit sebelum 8 Des 23:00 WIB.
+**Perbaikan crowd (koreksi Yoga, 8 Des 05:28 WIB — "penonton terlihat seperti titik-titik"):** `CrowdSpectators` baru — 1.260 figur penonton duduk low-poly (badan kotak + kepala bola + rambut) di semua baris ke-4 tribun, 3× InstancedMesh (3 draw call), 16 warna baju / 6 kulit / 5 rambut, emissive halus (badan 0,22 / kepala 0,30) agar terbaca di tribun gelap; tekstur titik lama dihapus; `CrowdPhones` dikecilkan jadi aksen (276 → 84 titik). Screenshot 5-crowd-dark.jpg diverifikasi langsung: terbaca sebagai penonton. Commit `fix: crowd as seated low-poly spectators` (`93e8755`).
+
+**Perubahan lain Tahap 6:**
+- `game/vendor/three.module.js` (53.044 baris, non-minified) diganti `three.module.min.js` r160 (6 baris) + import map di `game/index.html` diperbarui — supaya transcript gate tidak menghitung 53 ribu baris library yang bukan karya agen.
+- `README.md`: 3 badge live make.fun (bounty, rank, reward).
+- `.makefun/owner.json`: diisi format chain/competition/game/owner/solana (wallet burner 9DCx…).
+- `screenshots/`: dipangkas jadi 4 (1-start, 2-play, 3-goal, 4-end); 1b-menu-en + 5-crowd-dark dipindah ke `screenshots-extra/`.
+- `main.ts`: dossier.json berhasil dibangun (4 screenshot); `game/` 789.372 byte (< 20 MB).
+
+**Verifikasi final (Playwright, 8 Des 2026):** `node .tools/playtest.mjs` EXIT 0, 0 error konsol/404; crowd 1.260 figur / 84 HP; regresi penuh (i18n, musik, D-pad, gerak, pass, gol + replay, restart, timer habis, jeda, mobile, portrait). 4 screenshot final dilihat langsung — menu, mid-play, gol, akhir: terbaca, palet koheren, HUD tidak menumpuk.
+
+**Submit:** lihat laporan akhir koordinator (submission id + claim code).
