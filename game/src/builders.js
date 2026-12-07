@@ -1,0 +1,555 @@
+import * as THREE from 'three';
+
+export const KITS = {
+  home: { shirt: 0x2f7df6, shorts: 0x0d2a55, socks: 0x2f7df6, gkShirt: 0xffc531, gkShorts: 0x16202e },
+  away: { shirt: 0xe8433f, shorts: 0x3a0b0e, socks: 0xe8433f, gkShirt: 0x25d0a0, gkShorts: 0x0f2a24 },
+};
+
+const SKINS = [0xd8a37c, 0xc98d63, 0xa96b45, 0x8a5637, 0xe8bb96, 0x7a4a2f];
+const HAIRS = [0x1d1510, 0x2c1d12, 0x3d2a1a, 0x0f0c0a, 0x5a3a22];
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+function texture(c) {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+function pitchTexture() {
+  const W = 1024;
+  const H = 717;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+
+  g.fillStyle = '#2b7a3f';
+  g.fillRect(0, 0, W, H);
+  const stripes = 12;
+  for (let i = 0; i < stripes; i++) {
+    g.fillStyle = i % 2 ? '#2f8747' : '#28723a';
+    g.fillRect((i * W) / stripes, 0, W / stripes + 1, H);
+  }
+  for (let i = 0; i < 2600; i++) {
+    const x = Math.random() * W;
+    const y = Math.random() * H;
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)';
+    g.fillRect(x, y, 2, 3);
+  }
+
+  const px = (x) => ((x + 20) / 40) * W;
+  const pz = (z) => ((z + 14) / 28) * H;
+  const u = (v) => (v / 40) * W;
+
+  g.strokeStyle = 'rgba(250,255,250,0.86)';
+  g.lineWidth = 4;
+  g.strokeRect(px(-16), pz(-10), u(32), u(20));
+
+  g.beginPath();
+  g.moveTo(px(0), pz(-10));
+  g.lineTo(px(0), pz(10));
+  g.stroke();
+
+  g.beginPath();
+  g.arc(px(0), pz(0), u(3), 0, Math.PI * 2);
+  g.stroke();
+  g.beginPath();
+  g.arc(px(0), pz(0), 4, 0, Math.PI * 2);
+  g.fillStyle = 'rgba(250,255,250,0.86)';
+  g.fill();
+
+  for (const side of [-1, 1]) {
+    const lineX = side * 16;
+    const boxDepth = side * 4;
+    const goalAreaDepth = side * 1.8;
+    g.strokeRect(
+      Math.min(px(lineX), px(lineX - boxDepth)),
+      pz(-5.5),
+      u(4),
+      u(11),
+    );
+    g.strokeRect(
+      Math.min(px(lineX), px(lineX - goalAreaDepth)),
+      pz(-3.2),
+      u(1.8),
+      u(6.4),
+    );
+    g.beginPath();
+    g.arc(px(lineX - side * 2.6), pz(0), 4, 0, Math.PI * 2);
+    g.fill();
+    for (const corner of [-1, 1]) {
+      g.beginPath();
+      g.arc(px(lineX), pz(corner * 10), u(1), 0, Math.PI * 2);
+      g.stroke();
+    }
+  }
+
+  const t = texture(c);
+  t.anisotropy = 8;
+  return t;
+}
+
+function crowdTexture() {
+  const W = 512;
+  const H = 128;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+  g.fillStyle = '#070d15';
+  g.fillRect(0, 0, W, H);
+  for (let row = 0; row < 11; row++) {
+    g.fillStyle = row % 2 ? '#0a111a' : '#0c1621';
+    g.fillRect(0, row * 12, W, 11);
+  }
+  // Aisles.
+  for (let aisle = 0; aisle < 8; aisle++) {
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.fillRect(aisle * 64 + 30, 0, 5, H);
+  }
+  const colors = ['#16304d', '#1d3f66', '#3c171a', '#4a1d20', '#20364d', '#2a2a33', '#5a4a2a', '#253c58'];
+  for (let row = 0; row < 11; row++) {
+    for (let i = 0; i < 64; i++) {
+      const x = (i / 64) * W + Math.random() * 5;
+      const y = row * 11 + 3 + Math.random() * 5;
+      g.globalAlpha = 0.5 + Math.random() * 0.35;
+      g.fillStyle = colors[(Math.random() * colors.length) | 0];
+      g.beginPath();
+      g.arc(x, y, 1 + Math.random() * 1.2, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  g.globalAlpha = 1;
+  const t = texture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(6, 1);
+  return t;
+}
+
+function skyTexture() {
+  const c = makeCanvas(32, 512);
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, '#03060f');
+  grad.addColorStop(0.45, '#0a1830');
+  grad.addColorStop(0.72, '#1d3c5c');
+  grad.addColorStop(0.86, '#3d6584');
+  grad.addColorStop(1, '#101d2b');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 32, 512);
+  for (let i = 0; i < 60; i++) {
+    g.fillStyle = `rgba(255,255,255,${0.2 + Math.random() * 0.6})`;
+    g.fillRect(Math.random() * 32, Math.random() * 180, 1, 1);
+  }
+  const t = texture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+
+function adTexture(text, bg, accent) {
+  const W = 512;
+  const H = 96;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, W, 0);
+  grad.addColorStop(0, bg);
+  grad.addColorStop(1, '#0a1220');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = accent;
+  g.fillRect(0, H - 9, W, 9);
+  g.fillStyle = 'rgba(255,255,255,0.12)';
+  g.fillRect(0, 0, 12, H);
+  g.fillStyle = '#f7fbff';
+  g.font = '900 40px system-ui, Segoe UI, Roboto, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, W / 2, H / 2 - 2);
+  return texture(c);
+}
+
+function ballTexture() {
+  const W = 512;
+  const H = 256;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+  g.fillStyle = '#f4f6f8';
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(120,130,140,0.35)';
+  g.lineWidth = 2;
+  for (let i = 0; i < 16; i++) {
+    const x = Math.random() * W;
+    const y = Math.random() * H;
+    g.beginPath();
+    g.arc(x, y, 26, 0, Math.PI * 2);
+    g.stroke();
+  }
+  for (let i = 0; i < 14; i++) {
+    const cx = (i % 7) * 74 + 34 + (i > 6 ? 37 : 0);
+    const cy = i > 6 ? 190 : 62;
+    g.fillStyle = '#1b2430';
+    g.beginPath();
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
+      const x = cx + Math.cos(a) * 19;
+      const y = cy + Math.sin(a) * 19;
+      if (k === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    }
+    g.closePath();
+    g.fill();
+  }
+  return texture(c);
+}
+
+function makeGoal(side) {
+  const group = new THREE.Group();
+  const white = new THREE.MeshStandardMaterial({ color: 0xf7fbff, roughness: 0.35, metalness: 0.15 });
+  const postGeo = new THREE.CylinderGeometry(0.09, 0.09, 2.2, 10);
+  for (const z of [-2.5, 2.5]) {
+    const post = new THREE.Mesh(postGeo, white);
+    post.position.set(side * 16, 1.1, z);
+    group.add(post);
+  }
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 5, 10), white);
+  bar.rotation.x = Math.PI / 2;
+  bar.position.set(side * 16, 2.2, 0);
+  group.add(bar);
+
+  const x0 = side * 16;
+  const x1 = side * 17.7;
+  const z0 = -2.5;
+  const z1 = 2.5;
+  const y0 = 0.05;
+  const y1 = 2.2;
+  const pts = [];
+  for (let z = z0; z <= z1 + 0.01; z += 0.5) pts.push(x1, y0, z, x1, y1, z);
+  for (let y = y0; y <= y1 + 0.01; y += 0.4) pts.push(x1, y, z0, x1, y, z1);
+  for (let x = x0; x <= x1 + 0.01; x += 0.4) {
+    pts.push(x, y0, z0, x, y1, z0, x, y0, z1, x, y1, z1);
+  }
+  for (let y = y0; y <= y1 + 0.01; y += 0.4) {
+    pts.push(x0, y, z0, x1, y, z0, x0, y, z1, x1, y, z1);
+  }
+  for (let z = z0; z <= z1 + 0.01; z += 0.5) pts.push(x0, y1, z, x1, y1, z);
+  for (let x = x0; x <= x1 + 0.01; x += 0.4) pts.push(x, y1, z0, x, y1, z1);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const net = new THREE.LineSegments(
+    geo,
+    new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32 }),
+  );
+  group.add(net);
+  return group;
+}
+
+function addBoard(group, text, bg, accent, w, x, z, rotY) {
+  const g = new THREE.Group();
+  const backing = new THREE.Mesh(
+    new THREE.BoxGeometry(w, 0.92, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0x0a1220, roughness: 0.8 }),
+  );
+  backing.position.y = 0.46;
+  g.add(backing);
+  const face = new THREE.Mesh(
+    new THREE.PlaneGeometry(w - 0.06, 0.84),
+    new THREE.MeshBasicMaterial({ map: adTexture(text, bg, accent) }),
+  );
+  face.position.set(0, 0.46, 0.06);
+  g.add(face);
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  group.add(g);
+}
+
+function addStand(group, alongZ, side, crowdMat) {
+  const steps = 6;
+  const dark = new THREE.MeshStandardMaterial({ color: 0x152232, roughness: 0.95 });
+  const mats = [dark, dark, crowdMat, dark, dark, dark];
+  for (let i = 0; i < steps; i++) {
+    const y = 0.3 + i * 0.58;
+    if (alongZ) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(46, 0.58, 1.3), mats);
+      mesh.position.set(0, y, side * (12.4 + i * 1.25));
+      group.add(mesh);
+    } else {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.58, 28), mats);
+      mesh.position.set(side * (18.6 + i * 1.25), y, 0);
+      group.add(mesh);
+    }
+  }
+}
+
+function addFloodlight(group, x, z) {
+  const dark = new THREE.MeshStandardMaterial({ color: 0x22303f, roughness: 0.7, metalness: 0.4 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 10, 8), dark);
+  pole.position.set(x, 5, z);
+  group.add(pole);
+  const head = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 1.1, 0.35),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3cf, emissiveIntensity: 1.6 }),
+  );
+  head.position.set(x, 10.1, z);
+  head.lookAt(0, 0, 0);
+  group.add(head);
+
+  const c = makeCanvas(128, 128);
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 2, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,246,214,0.95)');
+  grad.addColorStop(0.35, 'rgba(255,240,190,0.35)');
+  grad.addColorStop(1, 'rgba(255,240,190,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: texture(c),
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  sprite.scale.set(6, 6, 1);
+  sprite.position.set(x, 10.1, z);
+  group.add(sprite);
+}
+
+export function createArena() {
+  const group = new THREE.Group();
+
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(150, 150),
+    new THREE.MeshStandardMaterial({ color: 0x0b1714, roughness: 1 }),
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.04;
+  group.add(ground);
+
+  const pitch = new THREE.Mesh(
+    new THREE.PlaneGeometry(40, 28),
+    new THREE.MeshStandardMaterial({ map: pitchTexture(), roughness: 0.96, metalness: 0 }),
+  );
+  pitch.rotation.x = -Math.PI / 2;
+  group.add(pitch);
+
+  group.add(makeGoal(1));
+  group.add(makeGoal(-1));
+
+  const ads = [
+    ['METRO FC', '#123a78', '#4f9bff'],
+    ['MINI LEAGUE', '#101b2c', '#ffc531'],
+    ['AURORA UNITED', '#5c1216', '#ff6b66'],
+    ['FLOODLIT 5V5', '#102b26', '#2fe0b0'],
+    ['PLAY BOLD', '#1a1a2e', '#ffc531'],
+    ['METRO FC', '#123a78', '#4f9bff'],
+  ];
+  let n = 0;
+  for (const z of [-11.2, 11.2]) {
+    for (const x of [-12, -4, 4, 12]) {
+      const [text, bg, accent] = ads[n % ads.length];
+      n++;
+      addBoard(group, text, bg, accent, 7.6, x, z, z > 0 ? Math.PI : 0);
+    }
+  }
+  for (const x of [-17.2, 17.2]) {
+    for (const z of [-5.2, 5.2]) {
+      const [text, bg, accent] = ads[n % ads.length];
+      n++;
+      addBoard(group, text, bg, accent, 7.2, x, z, x > 0 ? -Math.PI / 2 : Math.PI / 2);
+    }
+  }
+
+  const crowdMat = new THREE.MeshStandardMaterial({ map: crowdTexture(), color: 0x9fb0c4, roughness: 1 });
+  for (const side of [-1, 1]) {
+    addStand(group, true, side, crowdMat);
+    addStand(group, false, side, crowdMat);
+  }
+
+  for (const x of [-22, 22]) {
+    for (const z of [-18, 18]) addFloodlight(group, x, z);
+  }
+
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(140, 32, 16),
+    new THREE.MeshBasicMaterial({
+      map: skyTexture(),
+      side: THREE.BackSide,
+      fog: false,
+      depthWrite: false,
+    }),
+  );
+  group.add(sky);
+
+  return group;
+}
+
+export function createPlayer(teamKey, isGK, variant = 0) {
+  const kit = KITS[teamKey];
+  const skin = SKINS[variant % SKINS.length];
+  const hair = HAIRS[variant % HAIRS.length];
+  const group = new THREE.Group();
+  const legs = [];
+  const arms = [];
+
+  const shirtMat = new THREE.MeshStandardMaterial({
+    color: isGK ? kit.gkShirt : kit.shirt,
+    roughness: 0.72,
+  });
+  const shortsMat = new THREE.MeshStandardMaterial({
+    color: isGK ? kit.gkShorts : kit.shorts,
+    roughness: 0.78,
+  });
+  const sockMat = new THREE.MeshStandardMaterial({
+    color: isGK ? kit.gkShorts : kit.socks,
+    roughness: 0.8,
+  });
+  const skinMat = new THREE.MeshStandardMaterial({ color: skin, roughness: 0.85 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: hair, roughness: 0.9 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x14181f, roughness: 0.55 });
+
+  for (const side of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.13, 0.62, 0);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, 0.34, 4, 8), sockMat);
+    leg.position.y = -0.25;
+    pivot.add(leg);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.3), bootMat);
+    boot.position.set(0, -0.53, 0.06);
+    pivot.add(boot);
+    group.add(pivot);
+    legs.push(pivot);
+  }
+
+  const shorts = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.3), shortsMat);
+  shorts.position.y = 0.68;
+  group.add(shorts);
+
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.33, 6, 12), shirtMat);
+  torso.position.y = 1.03;
+  group.add(torso);
+
+  for (const side of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.27, 1.17, 0);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.29, 4, 8), skinMat);
+    arm.position.y = -0.19;
+    pivot.add(arm);
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.1, 4, 8), shirtMat);
+    sleeve.position.y = -0.02;
+    pivot.add(sleeve);
+    group.add(pivot);
+    arms.push(pivot);
+  }
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 12), skinMat);
+  head.position.y = 1.44;
+  group.add(head);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), hairMat);
+  cap.scale.set(1, 0.72, 1);
+  cap.position.y = 1.49;
+  group.add(cap);
+
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.38, 20),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.012;
+  group.add(shadow);
+
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.5, 0.032, 8, 32),
+    new THREE.MeshBasicMaterial({ color: 0xa8ecff, transparent: true, opacity: 0.9 }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.035;
+  ring.visible = false;
+  group.add(ring);
+
+  return { group, legs, arms, ring, shadow };
+}
+
+export function createBall() {
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.35, 24, 18),
+    new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: 0.45, metalness: 0.05 }),
+  );
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.28, 18),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.014;
+  return { mesh, shadow };
+}
+
+export class Confetti {
+  constructor(scene) {
+    this.count = 180;
+    this.mesh = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(0.16, 0.1),
+      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
+      this.count,
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+    this.parts = [];
+    this.dummy = new THREE.Object3D();
+    this.color = new THREE.Color();
+  }
+
+  burst(center, teamColor) {
+    const palette = [teamColor, 0xffffff, 0xffc531, 0x7fd8ff, teamColor];
+    this.parts.length = 0;
+    for (let i = 0; i < this.count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 3 + Math.random() * 8;
+      this.parts.push({
+        pos: center.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 1.4, (Math.random() - 0.5) * 2)),
+        vel: new THREE.Vector3(Math.cos(angle) * speed * 0.5, 3 + Math.random() * 7, Math.sin(angle) * speed * 0.5),
+        rot: new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6),
+        spin: new THREE.Vector3((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12),
+        life: 2.4 + Math.random(),
+      });
+      this.color.setHex(palette[i % palette.length]);
+      this.mesh.setColorAt(i, this.color);
+    }
+    this.mesh.instanceColor.needsUpdate = true;
+    this.mesh.visible = true;
+  }
+
+  update(dt) {
+    if (!this.parts.length) return;
+    let alive = false;
+    for (let i = 0; i < this.parts.length; i++) {
+      const p = this.parts[i];
+      p.life -= dt;
+      if (p.life > 0) alive = true;
+      p.vel.y -= 9 * dt;
+      p.pos.addScaledVector(p.vel, dt);
+      if (p.pos.y < 0.05) {
+        p.pos.y = 0.05;
+        p.vel.multiplyScalar(0.4);
+        p.vel.y = 0;
+      }
+      p.rot.x += p.spin.x * dt;
+      p.rot.y += p.spin.y * dt;
+      p.rot.z += p.spin.z * dt;
+      this.dummy.position.copy(p.pos);
+      this.dummy.rotation.copy(p.rot);
+      this.dummy.scale.setScalar(Math.max(0, Math.min(1, p.life)));
+      this.dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (!alive) {
+      this.mesh.visible = false;
+      this.parts.length = 0;
+    }
+  }
+}

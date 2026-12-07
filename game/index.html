@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#050a12">
+  <title>Mini Soccer — Metro League 5v5</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%232f7df6'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+
+  <div id="hud" class="hidden">
+    <div class="scorebug">
+      <div class="chip home">
+        <span class="badge">MFC</span>
+        <span class="chip-name">Metro FC</span>
+      </div>
+      <div class="score">
+        <span id="score-home">0</span><em>:</em><span id="score-away">0</span>
+      </div>
+      <div class="chip away">
+        <span class="chip-name">Aurora United</span>
+        <span class="badge">AUR</span>
+      </div>
+      <div class="clock-wrap">
+        <span id="clock">2:00</span>
+        <small>MINI LEAGUE</small>
+      </div>
+      <div class="poss">
+        <div id="pos-home"></div>
+        <div id="pos-away"></div>
+      </div>
+    </div>
+    <div class="hud-actions">
+      <button id="btn-sound-hud" aria-label="Suara">🔊</button>
+      <button id="btn-pause" aria-label="Jeda">❚❚</button>
+    </div>
+  </div>
+
+  <div id="menu" class="overlay">
+    <div class="menu-card">
+      <div class="topline">
+        <span class="league">METRO LEAGUE · 5V5</span>
+        <span class="tag">MINI PITCH · FLOODLIT</span>
+      </div>
+
+      <div class="title-wrap">
+        <h1>MINI<span>SOCCER</span></h1>
+        <p class="subtitle">Lapangan kecil. Tempo tinggi. Bawa Metro FC menang malam ini.</p>
+      </div>
+
+      <div class="matchup">
+        <div class="team home">
+          <div class="crest">MFC</div>
+          <div class="team-meta"><b>Metro FC</b><small>KAMU</small></div>
+        </div>
+        <div class="vs">VS</div>
+        <div class="team away">
+          <div class="team-meta"><b>Aurora United</b><small>AI</small></div>
+          <div class="crest">AUR</div>
+        </div>
+      </div>
+
+      <div class="options">
+        <div class="opt-row">
+          <span class="opt-label">Durasi</span>
+          <div class="seg">
+            <button class="seg-btn" data-min="1">1 mnt</button>
+            <button class="seg-btn active" data-min="2">2 mnt</button>
+            <button class="seg-btn" data-min="3">3 mnt</button>
+          </div>
+        </div>
+        <div class="opt-row two">
+          <button id="btn-touch" class="ghost">Kontrol sentuh: OFF</button>
+          <button id="btn-sound-menu" class="ghost">Suara: ON</button>
+          <button id="btn-fullscreen" class="ghost icon" aria-label="Layar penuh">⛶</button>
+        </div>
+      </div>
+
+      <button id="btn-play" class="btn primary big">MULAI PERTANDINGAN</button>
+
+      <div class="hints">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> gerak</span>
+        <span><kbd>X</kbd> pass</span>
+        <span><kbd>SPACE</kbd> tembak (tahan)</span>
+        <span><kbd>ESC</kbd> jeda</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="pause" class="overlay hidden">
+    <div class="card modal">
+      <p class="eyebrow">PERTANDINGAN DIJEDA</p>
+      <h2>JEDA</h2>
+      <p class="muted">Waktu berhenti. Ambil napas, lalu lanjutkan.</p>
+      <button id="btn-resume" class="btn primary">LANJUTKAN</button>
+      <button id="btn-restart" class="btn">ULANG PERTANDINGAN</button>
+      <button id="btn-pause-menu" class="btn ghost">KEMBALI KE MENU</button>
+      <p class="hint-line"><kbd>ESC</kbd> untuk melanjutkan</p>
+    </div>
+  </div>
+
+  <div id="end" class="overlay hidden">
+    <div class="card modal end-card">
+      <p class="eyebrow">PELUIT AKHIR</p>
+      <h2 id="end-title">METRO FC MENANG</h2>
+      <div id="end-score" class="end-score">0 – 0</div>
+      <p id="end-sub" class="muted">Tembakan 0 – 0 · Penguasaan 50% – 50%</p>
+      <button id="btn-again" class="btn primary">MAIN LAGI</button>
+      <button id="btn-end-menu" class="btn ghost">MENU UTAMA</button>
+    </div>
+  </div>
+
+  <div id="goal-banner">
+    <div id="goal-text">GOL!</div>
+    <div id="goal-sub">Metro FC</div>
+  </div>
+
+  <div id="kickoff">KICK-OFF</div>
+
+  <div id="touch-controls">
+    <div id="stick">
+      <div id="knob"></div>
+      <span class="stick-label">GERAK</span>
+    </div>
+    <button id="btn-pass" class="action pass">PASS<small>X</small></button>
+    <button id="btn-shoot" class="action shoot">SHOOT<small>SPACE</small></button>
+  </div>
+
+  <div id="rotate">
+    <div class="rotate-card">
+      <div class="phone"></div>
+      <h2>PUTAR PERANGKAT</h2>
+      <p>Mini Soccer dimainkan dalam mode lanskap agar seluruh lapangan terlihat.</p>
+      <button id="btn-rotate" class="btn ghost">Lanjutkan saja</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
